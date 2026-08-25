@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SB Cafe — Floor View</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --brand: #e65c00;
+      --green: #2e7d32;
+      --amber: #f57f17;
+      --red:   #b71c1c;
+      --bg:    #f4f4f4;
+      --card:  #fff;
+      --border:#e0e0e0;
+      --muted: #777;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      min-height: 100vh;
+    }
+    header {
+      background: var(--brand);
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 2px 6px rgba(0,0,0,.2);
+    }
+    header h1 { font-size: 1.1rem; font-weight: 700; }
+    #last-updated { font-size: .75rem; opacity: .8; }
+
+    /* ── Ready alert banner ── */
+    #ready-banner {
+      display: none;
+      background: var(--green);
+      color: #fff;
+      padding: 12px 20px;
+      font-size: .95rem;
+      font-weight: 700;
+      text-align: center;
+      animation: flash-banner 1s ease infinite alternate;
+    }
+    #ready-banner.show { display: block; }
+    @keyframes flash-banner {
+      from { background: #2e7d32; }
+      to   { background: #1b5e20; }
+    }
+
+    /* ── Grid ── */
+    #tables-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 12px;
+      padding: 16px;
+    }
+
+    .table-card {
+      background: var(--card);
+      border-radius: 14px;
+      border: 2px solid var(--border);
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,.06);
+      transition: border-color .2s, box-shadow .2s;
+      cursor: pointer;
+    }
+    .table-card.status-ready {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(46,125,50,.15), 0 2px 8px rgba(0,0,0,.1);
+      animation: pulse-card 1.5s ease infinite;
+    }
+    .table-card.status-preparing { border-color: var(--amber); }
+    .table-card.status-new       { border-color: #1565c0; }
+    .table-card.status-empty     { opacity: .45; }
+
+    @keyframes pulse-card {
+      0%,100% { box-shadow: 0 0 0 3px rgba(46,125,50,.2); }
+      50%      { box-shadow: 0 0 0 6px rgba(46,125,50,.35); }
+    }
+
+    .card-header {
+      padding: 10px 12px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .table-number {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: #1a1a1a;
+    }
+    .table-status-badge {
+      font-size: .68rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 20px;
+      letter-spacing: .3px;
+    }
+    .badge-ready     { background: #e8f5e9; color: var(--green); }
+    .badge-preparing { background: #fff8e1; color: var(--amber); }
+    .badge-new       { background: #e3f2fd; color: #1565c0; }
+    .badge-empty     { background: #f5f5f5; color: var(--muted); }
+
+    .card-orders {
+      padding: 0 12px 10px;
+    }
+    .order-row {
+      border-top: 1px solid var(--border);
+      padding: 7px 0 4px;
+    }
+    .order-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .order-id-label {
+      font-size: .7rem;
+      color: var(--muted);
+    }
+    .order-amount {
+      font-size: .8rem;
+      font-weight: 700;
+      color: var(--brand);
+    }
+    .order-items-list {
+      font-size: .75rem;
+      color: #444;
+      line-height: 1.5;
+    }
+    .order-items-list span.qty { color: var(--brand); font-weight: 700; }
+
+    /* ── Empty state ── */
+    #empty-state {
+      display: none;
+      text-align: center;
+      padding: 60px 24px;
+      color: var(--muted);
+    }
+    #empty-state.show { display: block; }
+    #empty-state .icon { font-size: 3rem; margin-bottom: 12px; }
+
+    /* ── Detail modal ── */
+    #modal-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.5);
+      z-index: 100;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    #modal-overlay.open { display: flex; }
+    #modal-sheet {
+      background: #fff;
+      border-radius: 20px 20px 0 0;
+      width: 100%;
+      max-width: 480px;
+      max-height: 80vh;
+      overflow-y: auto;
+      padding: 20px 18px 32px;
+    }
+    #modal-sheet h3 { font-size: 1.1rem; margin-bottom: 4px; }
+    #modal-sheet .modal-sub { font-size: .82rem; color: var(--muted); margin-bottom: 16px; }
+    .modal-order-block {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .modal-order-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .modal-order-id { font-size: .78rem; color: var(--muted); }
+    .modal-item-row {
+      display: flex; justify-content: space-between;
+      font-size: .85rem; padding: 3px 0;
+      border-bottom: 1px solid #f5f5f5;
+    }
+    .modal-item-row:last-child { border: none; }
+    .modal-total {
+      display: flex; justify-content: space-between;
+      font-size: .9rem; font-weight: 700;
+      margin-top: 10px; padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    #modal-close {
+      width: 100%; margin-top: 16px;
+      padding: 12px;
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: .95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🏠 Floor View</h1>
+  <span id="last-updated">Loading…</span>
+</header>
+
+<div id="ready-banner"></div>
+
+<div id="tables-grid"></div>
+<div id="empty-state">
+  <div class="icon">🍽️</div>
+  <div>No active orders right now</div>
+</div>
+
+<!-- Detail modal -->
+<div id="modal-overlay" onclick="closeModal()">
+  <div id="modal-sheet" onclick="event.stopPropagation()">
+    <h3 id="modal-title"></h3>
+    <div class="modal-sub" id="modal-sub"></div>
+    <div id="modal-orders"></div>
+    <button id="modal-close" onclick="closeModal()">Close</button>
+  </div>
+</div>
+
+<script>
+const API = 'https://sastabazaarcafe.in/v1/orders/active/dine-in';
+const STATUS_RANK = { NEW: 1, PREPARING: 2, READY: 3, SERVED: 4, DELIVERED: 5, CANCELLED: 0 };
+const STATUS_LABEL = { NEW: 'New', PREPARING: 'Preparing', READY: '✅ Ready!', SERVED: 'Served', CANCELLED: 'Cancelled' };
+
+let _modalTable = null;
+let _allOrders  = [];
+
+async function refresh() {
+  try {
+    const res = await fetch(API);
+    if (!res.ok) return;
+    _allOrders = await res.json();
+
+    // Update timestamp
+    const now = new Date();
+    document.getElementById('last-updated').textContent =
+      `Updated ${now.getHours().toString().padLeft||String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+
+    renderGrid();
+  } catch(e) { console.error(e); }
+}
+
+function renderGrid() {
+  const grid = document.getElementById('tables-grid');
+  const empty = document.getElementById('empty-state');
+  const banner = document.getElementById('ready-banner');
+
+  // Group by table
+  const byTable = {};
+  _allOrders.forEach(o => {
+    const t = o.tableNumber || 0;
+    if (!byTable[t]) byTable[t] = [];
+    byTable[t].push(o);
+  });
+
+  // Sort tables numerically
+  const tables = Object.keys(byTable).map(Number).sort((a,b) => a-b);
+
+  if (tables.length === 0) {
+    grid.innerHTML = '';
+    empty.classList.add('show');
+    banner.classList.remove('show');
+    return;
+  }
+  empty.classList.remove('show');
+
+  // Ready banner
+  const readyTables = tables.filter(t =>
+    byTable[t].some(o => o.orderStatus === 'READY')
+  );
+  if (readyTables.length > 0) {
+    banner.textContent = `🔔 READY TO SERVE: Table${readyTables.length > 1 ? 's' : ''} ${readyTables.join(', ')}`;
+    banner.classList.add('show');
+  } else {
+    banner.classList.remove('show');
+  }
+
+  // Build / update cards
+  const existingCards = new Set(Array.from(grid.children).map(c => c.dataset.table));
+  const newTables = new Set(tables.map(String));
+
+  // Remove cards for tables no longer active
+  Array.from(grid.children).forEach(c => {
+    if (!newTables.has(c.dataset.table)) c.remove();
+  });
+
+  tables.forEach(tableNum => {
+    const orders = byTable[tableNum];
+    // Worst (highest priority) status across all orders for this table
+    const topStatus = orders.reduce((best, o) => {
+      return STATUS_RANK[o.orderStatus] > STATUS_RANK[best] ? o.orderStatus : best;
+    }, 'NEW');
+
+    const statusClass =
+      topStatus === 'READY'     ? 'status-ready'     :
+      topStatus === 'PREPARING' ? 'status-preparing'  :
+      topStatus === 'NEW'       ? 'status-new'        : 'status-empty';
+
+    const badgeClass =
+      topStatus === 'READY'     ? 'badge-ready'     :
+      topStatus === 'PREPARING' ? 'badge-preparing'  :
+      topStatus === 'NEW'       ? 'badge-new'        : 'badge-empty';
+
+    let card = grid.querySelector(`[data-table="${tableNum}"]`);
+    if (!card) {
+      card = document.createElement('div');
+      card.className = 'table-card';
+      card.dataset.table = tableNum;
+      card.onclick = () => openModal(tableNum);
+      grid.appendChild(card);
+    }
+    card.className = `table-card ${statusClass}`;
+
+    // Up to 2 orders shown inline; rest in modal
+    const shownOrders = orders.slice(0, 2);
+    const orderHTML = shownOrders.map(o => {
+      const items = (o.items || []).slice(0, 3)
+        .map(i => `<span class="qty">${i.quantity}×</span> ${i.productName}`)
+        .join('<br>');
+      const more = (o.items || []).length > 3 ? `<br><i>+${o.items.length - 3} more</i>` : '';
+      return `
+        <div class="order-row">
+          <div class="order-row-top">
+            <span class="order-id-label">${o.orderId.slice(-6)}</span>
+            <span class="order-amount">₹${Math.round(o.orderAmount)}</span>
+          </div>
+          <div class="order-items-list">${items}${more}</div>
+        </div>`;
+    }).join('');
+
+    card.innerHTML = `
+      <div class="card-header">
+        <span class="table-number">Table ${tableNum}</span>
+        <span class="table-status-badge ${badgeClass}">${STATUS_LABEL[topStatus] || topStatus}</span>
+      </div>
+      <div class="card-orders">${orderHTML}${orders.length > 2 ? `<div style="font-size:.72rem;color:var(--muted);padding-top:6px">+${orders.length-2} more order(s)</div>` : ''}</div>
+    `;
+  });
+
+  // If modal is open for a table, refresh its content
+  if (_modalTable !== null) openModal(_modalTable, true);
+}
+
+function openModal(tableNum, silent) {
+  _modalTable = tableNum;
+  const orders = _allOrders.filter(o => o.tableNumber === tableNum);
+  document.getElementById('modal-title').textContent = `Table ${tableNum}`;
+  document.getElementById('modal-sub').textContent =
+    `${orders.length} active order${orders.length !== 1 ? 's' : ''}`;
+
+  const container = document.getElementById('modal-orders');
+  container.innerHTML = orders.map(o => {
+    const statusBadge = `<span class="table-status-badge ${
+      o.orderStatus === 'READY' ? 'badge-ready' :
+      o.orderStatus === 'PREPARING' ? 'badge-preparing' : 'badge-new'
+    }">${STATUS_LABEL[o.orderStatus] || o.orderStatus}</span>`;
+
+    const items = (o.items || []).map(i => `
+      <div class="modal-item-row">
+        <span>${i.quantity}× ${i.productName}</span>
+        <span>₹${Math.round(i.totalPrice)}</span>
+      </div>`).join('');
+
+    return `
+      <div class="modal-order-block">
+        <div class="modal-order-header">
+          <span class="modal-order-id">${o.orderId}</span>
+          ${statusBadge}
+        </div>
+        ${items}
+        <div class="modal-total"><span>Total</span><span>₹${Math.round(o.orderAmount)}</span></div>
+      </div>`;
+  }).join('');
+
+  if (!silent) document.getElementById('modal-overlay').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  _modalTable = null;
+}
+
+// Auto-refresh every 5 seconds
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

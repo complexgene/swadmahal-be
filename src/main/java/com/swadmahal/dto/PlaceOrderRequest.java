@@ -1,0 +1,35 @@
+package com.swadmahal.dto;
+
+import com.swadmahal.model.OrderType;
+import lombok.Data;
+
+import java.util.List;
+
+@Data
+public class PlaceOrderRequest {
+    private String mobileNumber;
+    private String customerName;
+    private List<OrderItemRequest> items;
+    private Double totalAmount;
+    private Double savings;
+    private String paymentMethod;
+
+    // DINE_IN: set orderType + tableNumber; leave delivery fields null
+    private OrderType orderType;   // defaults to ONLINE if absent
+    private Integer tableNumber;   // required when orderType = DINE_IN
+
+    // ONLINE delivery fields
+    private Double deliveryFee;
+    private String deliveryAddress;
+    private Double deliveryLatitude;
+    private Double deliveryLongitude;
+
+    // Special instructions from customer
+    private String instructions;
+
+    // Restaurant / pickup info (ONLINE)
+    private String restaurantName;
+    private String restaurantAddress;
+    private Double pickupLatitude;
+    private Double pickupLongitude;
+}

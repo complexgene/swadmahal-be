@@ -1,0 +1,67 @@
+package com.swadmahal.dto;
+
+import com.swadmahal.model.OrderItem;
+import com.swadmahal.model.OrderStatus;
+import lombok.Data;
+
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import com.swadmahal.model.Order;
+
+@Data
+public class OrderResponse {
+    private String orderId;
+    private String orderType;
+    private Integer tableNumber;
+    private Double orderAmount;
+    private Double deliveryFee;
+    private String orderStatus;
+    private String orderDate;
+    private String customerName;
+    private String customerPhone;
+    private String deliveryAddress;
+    private Double savings;
+    private String restaurantName;
+    private String restaurantAddress;
+    private String riderName;
+    private String riderPhone;
+    private String assignedAt;
+    private String pickedUpAt;
+    private String deliveredAt;
+    private String instructions;
+    private List<OrderItem> items;
+    private Integer prepTimeMinutes;
+
+    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    public static OrderResponse from(Order order) {
+        OrderResponse res = new OrderResponse();
+        res.setOrderId(order.getOrderId());
+        res.setOrderType(order.getOrderType() != null ? order.getOrderType().name() : null);
+        res.setTableNumber(order.getTableNumber());
+        res.setOrderAmount(order.getOrderAmount());
+        res.setDeliveryFee(order.getDeliveryFee());
+        res.setOrderStatus(order.getOrderStatus().name());
+        res.setOrderDate(order.getOrderDate() != null ? order.getOrderDate().format(FORMATTER) : null);
+        res.setCustomerName(order.getCustomerName());
+        res.setCustomerPhone(order.getMobileNumber());
+        res.setDeliveryAddress(order.getDeliveryAddress());
+        res.setSavings(order.getSavings());
+        res.setRestaurantName(order.getRestaurantName());
+        res.setRestaurantAddress(order.getRestaurantAddress());
+        res.setRiderName(order.getRiderName());
+        res.setRiderPhone(order.getRiderPhone());
+        res.setAssignedAt(order.getAssignedAt() != null ? order.getAssignedAt().format(FORMATTER) : null);
+        res.setPickedUpAt(order.getPickedUpAt() != null ? order.getPickedUpAt().format(FORMATTER) : null);
+        res.setDeliveredAt(order.getDeliveredAt() != null ? order.getDeliveredAt().format(FORMATTER) : null);
+        res.setInstructions(order.getInstructions());
+        res.setItems(order.getItems());
+        return res;
+    }
+
+    public static OrderResponse from(Order order, int prepTimeMinutes) {
+        OrderResponse res = from(order);
+        res.setPrepTimeMinutes(prepTimeMinutes);
+        return res;
+    }
+}

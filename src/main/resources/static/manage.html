@@ -1,0 +1,1460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>SB Cafe — Manage</title>
+  <link rel="manifest" href="/v1/manage-manifest.json" />
+  <meta name="theme-color" content="#e65c00" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Manage" />
+  <link rel="apple-touch-icon" href="/v1/manage-icon-192.png" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --brand:      #e65c00;
+      --brand-dark: #c14f00;
+      --bg:         #f7f7f7;
+      --card:       #ffffff;
+      --text:       #1a1a1a;
+      --muted:      #777;
+      --border:     #e8e8e8;
+      --green:      #2e7d32;
+      --shadow:     0 2px 8px rgba(0,0,0,.08);
+      --header-h:   52px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      overflow: hidden;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: var(--brand);
+      color: #fff;
+      padding: 12px 20px 10px;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      box-shadow: 0 2px 6px rgba(0,0,0,.2);
+    }
+    .header-row { display: flex; align-items: center; justify-content: space-between; }
+    header h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: .3px; }
+
+    /* ── Nav tabs ── */
+    .header-tabs {
+      display: flex;
+      margin-top: 10px;
+      border-top: 1px solid rgba(255,255,255,.2);
+      padding-top: 2px;
+    }
+    .header-tab {
+      flex: 1;
+      background: none;
+      border: none;
+      color: rgba(255,255,255,.7);
+      font-size: .82rem;
+      font-weight: 600;
+      padding: 7px 0 5px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      letter-spacing: .3px;
+      transition: color .15s, border-color .15s;
+    }
+    .header-tab.active {
+      color: #fff;
+      border-bottom-color: #fff;
+    }
+
+    /* ── Bills view ── */
+    #bills-view {
+      display: none;
+      position: fixed;
+      top: var(--header-h);
+      left: 0; right: 0; bottom: 0;
+      overflow-y: auto;
+      background: #f4f4f4;
+      z-index: 50;
+      padding: 12px;
+    }
+    #bills-view.show { display: block; }
+
+    .bills-date-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .bills-date-bar input[type=date] {
+      flex: 1;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: .88rem;
+      outline: none;
+      background: #fff;
+    }
+    .bills-date-bar input[type=date]:focus { border-color: var(--brand); }
+    .bills-date-bar button {
+      padding: 8px 16px;
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: .85rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .bills-summary {
+      font-size: .8rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .bill-card {
+      background: #fff;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .bill-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      cursor: pointer;
+      gap: 8px;
+    }
+    .bill-card-header:active { background: #f9f9f9; }
+    .bill-card-left { flex: 1; min-width: 0; }
+    .bill-card-id { font-size: .72rem; color: var(--muted); }
+    .bill-card-meta {
+      font-size: .88rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 1px;
+    }
+    .bill-card-time { font-size: .72rem; color: var(--muted); margin-top: 1px; }
+    .bill-card-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .bill-card-amount {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--brand);
+    }
+    .bill-expand-icon { font-size: .8rem; color: var(--muted); transition: transform .2s; }
+    .bill-card.expanded .bill-expand-icon { transform: rotate(180deg); }
+
+    .bill-card-body {
+      display: none;
+      border-top: 1px solid var(--border);
+      padding: 10px 14px 14px;
+    }
+    .bill-card.expanded .bill-card-body { display: block; }
+    .bill-item-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: .84rem;
+      padding: 4px 0;
+      border-bottom: 1px solid #f5f5f5;
+    }
+    .bill-item-row:last-child { border: none; }
+    .bill-total-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: .9rem;
+      font-weight: 800;
+      padding-top: 8px;
+      margin-top: 4px;
+      border-top: 1.5px solid var(--border);
+    }
+    .bill-print-btn {
+      flex: 1;
+      margin-top: 12px;
+      padding: 11px;
+      background: #1a1a1a;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: .9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .bill-feedback-btn {
+      flex: 1;
+      margin-top: 12px;
+      padding: 11px;
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: .9rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .bill-actions { display: flex; gap: 8px; }
+
+    /* ── Feedback modal ── */
+    #fb-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.55);
+      z-index: 9000;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    #fb-overlay.open { display: flex; }
+    #fb-sheet {
+      background: #fff;
+      border-radius: 20px 20px 0 0;
+      width: 100%;
+      max-width: 540px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px 18px 36px;
+    }
+    #fb-sheet h3 { font-size: 1.05rem; font-weight: 800; margin-bottom: 4px; }
+    .fb-sub { font-size: .8rem; color: #777; margin-bottom: 16px; }
+    .fb-section { margin-bottom: 16px; }
+    .fb-label { font-size: .82rem; font-weight: 700; color: #333; margin-bottom: 6px; }
+    .fb-stars { display: flex; gap: 6px; }
+    .fb-star {
+      font-size: 1.6rem;
+      cursor: pointer;
+      color: #ddd;
+      transition: color .15s;
+      line-height: 1;
+    }
+    .fb-star.on { color: #f5a623; }
+    .fb-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 10px;
+      font-size: .9rem;
+      font-family: inherit;
+      outline: none;
+      box-sizing: border-box;
+    }
+    .fb-input:focus { border-color: var(--brand); }
+    .fb-item-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .fb-item-name { font-size: .84rem; color: #333; flex: 1; }
+    .fb-save-btn {
+      width: 100%;
+      padding: 13px;
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    .fb-cancel-btn {
+      width: 100%;
+      padding: 11px;
+      background: none;
+      color: #888;
+      border: 1.5px solid #ddd;
+      border-radius: 12px;
+      font-size: .9rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    #bills-empty {
+      text-align: center;
+      padding: 60px 24px;
+      color: var(--muted);
+      display: none;
+    }
+    #bills-empty.show { display: block; }
+
+    /* ── Orders view ── */
+    #orders-view {
+      display: none;
+      position: fixed;
+      top: var(--header-h);
+      left: 0; right: 0; bottom: 0;
+      overflow-y: auto;
+      background: #f4f4f4;
+      z-index: 50;
+    }
+    #orders-view.show { display: block; }
+
+    /* ── Orders sub-tabs ── */
+    #orders-subtabs {
+      display: flex;
+      gap: 0;
+      background: #fff;
+      border-bottom: 1px solid #e0e0e0;
+      padding: 0 12px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .orders-subtab {
+      flex: 1;
+      padding: 10px 4px;
+      background: transparent;
+      border: none;
+      border-bottom: 3px solid transparent;
+      font-size: .82rem;
+      font-weight: 600;
+      color: #777;
+      cursor: pointer;
+      transition: color .15s, border-color .15s;
+    }
+    .orders-subtab.active { color: var(--brand); border-bottom-color: var(--brand); }
+
+    /* Served orders list (inside orders-view) */
+    #orders-served-list {
+      display: none;
+      padding: 10px 12px;
+    }
+    #orders-served-list.show { display: block; }
+    .oserved-card {
+      background: #fff;
+      border-radius: 10px;
+      border: 1px solid #e8e8e8;
+      margin-bottom: 8px;
+      overflow: hidden;
+    }
+    .oserved-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      cursor: pointer;
+    }
+    .oserved-left { font-size: .82rem; }
+    .oserved-table { font-weight: 700; color: #1a1a1a; }
+    .oserved-meta  { color: #777; font-size: .73rem; margin-top: 1px; }
+    .oserved-right { display: flex; align-items: center; gap: 8px; }
+    .oserved-amt   { font-weight: 700; color: var(--brand); font-size: .88rem; }
+    .oserved-body  { display: none; border-top: 1px solid #f0f0f0; padding: 8px 12px 10px; }
+    .oserved-card.expanded .oserved-body { display: block; }
+    .oserved-item-row {
+      display: flex; justify-content: space-between;
+      font-size: .8rem; padding: 3px 0;
+      border-bottom: 1px solid #f7f7f7;
+    }
+    .oserved-item-row .item-en { color: #1a1a1a; }
+    .oserved-item-row .item-bn { color: var(--muted); font-size: .72rem; }
+    .oserved-total-row {
+      display: flex; justify-content: space-between;
+      font-size: .85rem; font-weight: 700;
+      padding-top: 6px; margin-top: 4px;
+      border-top: 1px solid #e8e8e8;
+    }
+
+    #orders-ready-banner {
+      display: none;
+      background: #2e7d32;
+      color: #fff;
+      padding: 10px 16px;
+      font-size: .9rem;
+      font-weight: 700;
+      text-align: center;
+      animation: flash-obanner 1s ease infinite alternate;
+    }
+    #orders-ready-banner.show { display: block; }
+    @keyframes flash-obanner {
+      from { background: #2e7d32; }
+      to   { background: #1b5e20; }
+    }
+
+    #orders-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+      gap: 10px;
+      padding: 12px;
+    }
+    #orders-empty {
+      display: none;
+      text-align: center;
+      padding: 60px 24px;
+      color: #777;
+    }
+    #orders-empty.show { display: block; }
+
+    .otable-card {
+      background: #fff;
+      border-radius: 12px;
+      border: 2px solid #e0e0e0;
+      overflow: hidden;
+      box-shadow: 0 1px 4px rgba(0,0,0,.06);
+      cursor: pointer;
+      transition: border-color .2s;
+    }
+    .otable-card.ostatus-ready     { border-color: #2e7d32; animation: opulse 1.5s ease infinite; }
+    .otable-card.ostatus-preparing { border-color: #f57f17; }
+    .otable-card.ostatus-new       { border-color: #1565c0; }
+    @keyframes opulse {
+      0%,100% { box-shadow: 0 0 0 2px rgba(46,125,50,.2); }
+      50%     { box-shadow: 0 0 0 5px rgba(46,125,50,.35); }
+    }
+    .otable-card-header {
+      padding: 9px 11px 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .otable-num { font-size: 1rem; font-weight: 800; color: #1a1a1a; }
+    .otable-badge {
+      font-size: .65rem; font-weight: 700;
+      padding: 2px 7px; border-radius: 20px;
+    }
+    .obadge-ready     { background: #e8f5e9; color: #2e7d32; }
+    .obadge-preparing { background: #fff8e1; color: #f57f17; }
+    .obadge-new       { background: #e3f2fd; color: #1565c0; }
+    .otable-orders    { padding: 0 11px 9px; }
+    .otable-order-row { border-top: 1px solid #efefef; padding: 5px 0 3px; }
+    .otable-order-top { display: flex; justify-content: space-between; margin-bottom: 3px; }
+    .otable-oid   { font-size: .68rem; color: #777; }
+    .otable-amt   { font-size: .78rem; font-weight: 700; color: #e65c00; }
+    .otable-items { font-size: .72rem; color: #444; line-height: 1.45; }
+    .otable-items b { color: #e65c00; }
+
+    /* Orders detail modal */
+    #omodal-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.5);
+      z-index: 800;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    #omodal-overlay.open { display: flex; }
+    #omodal-sheet {
+      background: #fff;
+      border-radius: 20px 20px 0 0;
+      width: 100%; max-width: 480px;
+      max-height: 80vh;
+      overflow-y: auto;
+      padding: 20px 18px 32px;
+    }
+    #omodal-sheet h3 { font-size: 1.05rem; margin-bottom: 4px; }
+    .omodal-sub { font-size: .8rem; color: #777; margin-bottom: 14px; }
+    .omodal-order-block {
+      border: 1px solid #e0e0e0; border-radius: 10px;
+      padding: 11px; margin-bottom: 10px;
+    }
+    .omodal-order-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 7px;
+    }
+    .omodal-oid { font-size: .75rem; color: #777; }
+    .omodal-item-row {
+      display: flex; justify-content: space-between;
+      font-size: .83rem; padding: 3px 0;
+      border-bottom: 1px solid #f5f5f5;
+    }
+    .omodal-item-row:last-child { border: none; }
+    .omodal-total {
+      display: flex; justify-content: space-between;
+      font-size: .88rem; font-weight: 700;
+      margin-top: 8px; padding-top: 7px;
+      border-top: 1px solid #e0e0e0;
+    }
+    #omodal-close {
+      width: 100%; margin-top: 14px; padding: 12px;
+      background: #e65c00; color: #fff;
+      border: none; border-radius: 10px;
+      font-size: .93rem; font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-row">
+    <h1>SB Cafe — Manage</h1>
+  </div>
+  <div class="header-tabs">
+    <button class="header-tab active" id="tab-orders" onclick="switchTab('orders')">📋 Running Orders</button>
+    <button class="header-tab" id="tab-bills" onclick="switchTab('bills')">🧾 Bills</button>
+  </div>
+</header>
+
+<!-- ── Running Orders view ── -->
+<div id="orders-view" class="show">
+  <div id="orders-subtabs">
+    <button class="orders-subtab active" id="subtab-active" onclick="switchOrdersSubtab('active')">👨‍🍳 Preparing</button>
+    <button class="orders-subtab" id="subtab-ready" onclick="switchOrdersSubtab('ready')">✅ Ready</button>
+    <button class="orders-subtab" id="subtab-served" onclick="switchOrdersSubtab('served')">🍽️ Served</button>
+  </div>
+  <div id="orders-ready-banner"></div>
+  <div id="orders-grid"></div>
+  <div id="orders-served-list"></div>
+  <div id="orders-empty">
+    <div style="font-size:2.5rem;margin-bottom:10px">🍽️</div>
+    <div id="orders-empty-label">No active orders right now</div>
+  </div>
+</div>
+
+<!-- ── Bills view ── -->
+<div id="bills-view">
+  <div class="bills-date-bar">
+    <input type="date" id="bills-date" />
+    <button onclick="loadBills()">Load</button>
+    <button id="bt-connect-btn" onclick="_btConnect()" title="Connect Bluetooth Printer" style="background:#1a1a1a;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:.82rem;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:5px;">
+      <span class="bt-status-dot">⚪</span> Printer
+    </button>
+  </div>
+  <div class="bills-summary" id="bills-summary"></div>
+  <div id="bills-list"></div>
+  <div id="bills-empty">
+    <div style="font-size:2.5rem;margin-bottom:10px">🧾</div>
+    <div>No served orders for this date</div>
+  </div>
+</div>
+
+<!-- Orders detail modal -->
+<!-- ── Feedback modal ── -->
+<div id="fb-overlay" onclick="closeFeedback()">
+  <div id="fb-sheet" onclick="event.stopPropagation()">
+    <h3>⭐ Customer Feedback</h3>
+    <div class="fb-sub" id="fb-sub"></div>
+
+    <!-- Mobile (optional) -->
+    <div class="fb-section">
+      <div class="fb-label">📱 Customer Mobile (optional)</div>
+      <input id="fb-mobile" class="fb-input" type="tel" placeholder="e.g. 9876543210" maxlength="10" inputmode="numeric">
+    </div>
+
+    <!-- Per-item ratings -->
+    <div class="fb-section" id="fb-items-section">
+      <div class="fb-label">🍽️ Rate each dish</div>
+      <div id="fb-items"></div>
+    </div>
+
+    <!-- Service rating -->
+    <div class="fb-section">
+      <div class="fb-label">🙋 Rate our service</div>
+      <div class="fb-stars" id="fb-stars-service"></div>
+    </div>
+
+    <!-- Atmosphere rating -->
+    <div class="fb-section">
+      <div class="fb-label">🏮 Rate our atmosphere</div>
+      <div class="fb-stars" id="fb-stars-atmosphere"></div>
+    </div>
+
+    <!-- Comment -->
+    <div class="fb-section">
+      <div class="fb-label">💬 Any comments? (optional)</div>
+      <textarea id="fb-comment" class="fb-input" rows="2" placeholder="Tell us more…" style="resize:none"></textarea>
+    </div>
+
+    <button class="fb-save-btn" onclick="saveFeedback()">✅ Submit Feedback</button>
+    <button class="fb-cancel-btn" onclick="closeFeedback()">Cancel</button>
+  </div>
+</div>
+
+<div id="omodal-overlay" onclick="closeOModal()">
+  <div id="omodal-sheet" onclick="event.stopPropagation()">
+    <h3 id="omodal-title"></h3>
+    <div class="omodal-sub" id="omodal-sub"></div>
+    <div id="omodal-orders"></div>
+    <button id="omodal-close" onclick="closeOModal()">Close</button>
+  </div>
+</div>
+
+<script>
+  const ORDER_API = 'https://sastabazaarcafe.in/v1/orders/create';
+
+  // ── Tab state ─────────────────────────────────────────────────────────────────
+  let _ordersViewInterval = null;
+  let _oModalTable = null;
+  let _oAllOrders  = [];
+  let _oSubtab     = 'active'; // 'active' | 'ready' | 'served'
+  let _oPrevStatuses = {}; // orderId → last known status
+
+  const STATUS_RANK_O  = { NEW: 1, PREPARING: 2, READY: 3, SERVED: 4, DELIVERED: 5, CANCELLED: 0 };
+  const STATUS_LABEL_O = { NEW: 'New', PREPARING: 'Preparing', READY: '✅ Ready!', SERVED: 'Served', CANCELLED: 'Cancelled' };
+
+  // ── Whoosh sound (Web Audio API — no file needed) ─────────────────────────────
+  let _audioCtx = null;
+  let _pageWasHidden = false; // true when page was backgrounded/locked
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      _pageWasHidden = true;
+    } else {
+      // Page just became visible — seed statuses from current known orders
+      // so returning from background never triggers a false whoosh
+      _oAllOrders.forEach(order => {
+        _oPrevStatuses[order.id] = order.orderStatus;
+      });
+      _pageWasHidden = false;
+    }
+  });
+
+  function _getAudioCtx() {
+    if (!_audioCtx) _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    return _audioCtx;
+  }
+  function playWhoosh() {
+    try {
+      const ctx = _getAudioCtx();
+      const buf = ctx.createBuffer(1, ctx.sampleRate * 0.6, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 2);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 800;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(1.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+    } catch(e) { console.warn('Whoosh failed:', e); }
+  }
+
+  // ── Computed header height ────────────────────────────────────────────────────
+  function updateLayout() {
+    const hh = document.querySelector('header').getBoundingClientRect().height;
+    document.documentElement.style.setProperty('--header-h', hh + 'px');
+  }
+  updateLayout();
+  window.addEventListener('resize', updateLayout);
+
+  // ── Tab switching ─────────────────────────────────────────────────────────────
+  function switchTab(tab) {
+    const ordersActive = tab === 'orders';
+    const billsActive  = tab === 'bills';
+
+    document.getElementById('tab-orders').classList.toggle('active', ordersActive);
+    document.getElementById('tab-bills').classList.toggle('active', billsActive);
+
+    document.getElementById('orders-view').classList.toggle('show', ordersActive);
+    document.getElementById('bills-view').classList.toggle('show', billsActive);
+
+    if (ordersActive) {
+      switchOrdersSubtab(_oSubtab || 'active');
+      fetchOrdersView();
+      if (!_ordersViewInterval) {
+        _ordersViewInterval = setInterval(fetchOrdersView, 5000);
+      }
+    } else {
+      if (_ordersViewInterval) { clearInterval(_ordersViewInterval); _ordersViewInterval = null; }
+    }
+
+    if (billsActive) loadBills();
+  }
+
+  // ── Orders sub-tabs ───────────────────────────────────────────────────────────
+  function switchOrdersSubtab(sub) {
+    _oSubtab = sub;
+    ['active','ready','served'].forEach(s => {
+      document.getElementById('subtab-' + s).classList.toggle('active', s === sub);
+    });
+    document.getElementById('orders-grid').style.display        = sub === 'served' ? 'none' : '';
+    document.getElementById('orders-served-list').classList.toggle('show', sub === 'served');
+    if (sub === 'served') {
+      renderServedOrdersList();
+    } else {
+      renderOrdersGrid();
+    }
+  }
+
+  // ── Fetch active orders ───────────────────────────────────────────────────────
+  async function fetchOrdersView() {
+    try {
+      if (_oSubtab === 'served') {
+        renderServedOrdersList();
+        return;
+      }
+      const res = await fetch('https://sastabazaarcafe.in/v1/orders/active/dine-in');
+      if (!res.ok) return;
+      const fresh = await res.json();
+      // Detect PREPARING → READY transitions and play whoosh
+      // Skip on first fetch after returning from background (page was hidden)
+      let newlyReady = false;
+      fresh.forEach(order => {
+        const prev = _oPrevStatuses[order.id];
+        if (!_pageWasHidden && prev && prev !== 'READY' && order.orderStatus === 'READY') newlyReady = true;
+        _oPrevStatuses[order.id] = order.orderStatus;
+      });
+      _pageWasHidden = false;
+      if (newlyReady) playWhoosh();
+      _oAllOrders = fresh;
+      renderOrdersGrid();
+    } catch(e) { console.error(e); }
+  }
+
+  // ── Name → Bengali name lookup (fetched once from menu API) ──────────────────
+  let _bnMap = null;
+  async function _nameBnLookup() {
+    if (_bnMap) return _bnMap;
+    _bnMap = {};
+    try {
+      const r = await fetch('/v1/menu/items');
+      if (r.ok) {
+        const data = await r.json();
+        data.forEach(item => { if (item.nameBn) _bnMap[item.name] = item.nameBn; });
+      }
+    } catch(_) {}
+    return _bnMap;
+  }
+
+  // ── Render orders grid ────────────────────────────────────────────────────────
+  function renderOrdersGrid() {
+    const grid   = document.getElementById('orders-grid');
+    const empty  = document.getElementById('orders-empty');
+    const banner = document.getElementById('orders-ready-banner');
+
+    // Filter by subtab
+    const filtered = _oSubtab === 'ready'
+      ? _oAllOrders.filter(o => o.orderStatus === 'READY')
+      : _oAllOrders.filter(o => o.orderStatus === 'NEW' || o.orderStatus === 'PREPARING');
+
+    // Update subtab badge counts
+    const activeCount = _oAllOrders.filter(o => o.orderStatus === 'NEW' || o.orderStatus === 'PREPARING').length;
+    const readyCount  = _oAllOrders.filter(o => o.orderStatus === 'READY').length;
+    document.getElementById('subtab-active').textContent = `👨‍🍳 Preparing${activeCount > 0 ? ` (${activeCount})` : ''}`;
+    document.getElementById('subtab-ready').textContent  = `✅ Ready${readyCount > 0 ? ` (${readyCount})` : ''}`;
+
+    const byTable = {};
+    filtered.forEach(o => {
+      const t = o.tableNumber || 0;
+      if (!byTable[t]) byTable[t] = [];
+      byTable[t].push(o);
+    });
+    const tables = Object.keys(byTable).map(Number).sort((a, b) => a - b);
+
+    if (tables.length === 0) {
+      grid.innerHTML = '';
+      document.getElementById('orders-empty-label').textContent = _oSubtab === 'ready' ? 'No orders ready to serve' : 'No active orders right now';
+      empty.classList.add('show');
+      banner.classList.remove('show');
+      return;
+    }
+    empty.classList.remove('show');
+
+    const readyTables = _oAllOrders.filter(o => o.orderStatus === 'READY').map(o => o.tableNumber).filter(Boolean);
+    const uniqueReadyTables = [...new Set(readyTables)];
+    if (uniqueReadyTables.length > 0 && _oSubtab !== 'ready') {
+      banner.textContent = `🔔 READY TO SERVE: Table${uniqueReadyTables.length > 1 ? 's' : ''} ${uniqueReadyTables.join(', ')}`;
+      banner.classList.add('show');
+    } else {
+      banner.classList.remove('show');
+    }
+
+    // Remove stale cards
+    const newSet = new Set(tables.map(String));
+    Array.from(grid.children).forEach(c => { if (!newSet.has(c.dataset.table)) c.remove(); });
+
+    tables.forEach(tableNum => {
+      const orders = byTable[tableNum];
+      const topStatus = orders.reduce((best, o) =>
+        STATUS_RANK_O[o.orderStatus] > STATUS_RANK_O[best] ? o.orderStatus : best, 'NEW');
+
+      const statusClass = topStatus === 'READY' ? 'ostatus-ready' :
+                          topStatus === 'PREPARING' ? 'ostatus-preparing' : 'ostatus-new';
+      const badgeClass  = topStatus === 'READY' ? 'obadge-ready' :
+                          topStatus === 'PREPARING' ? 'obadge-preparing' : 'obadge-new';
+
+      let card = grid.querySelector(`[data-table="${tableNum}"]`);
+      if (!card) {
+        card = document.createElement('div');
+        card.dataset.table = tableNum;
+        card.onclick = () => openOModal(tableNum);
+        grid.appendChild(card);
+      }
+      card.className = `otable-card ${statusClass}`;
+
+      const shownOrders = orders.slice(0, 2);
+      const orderHTML = shownOrders.map(o => {
+        const items = (o.items || []).slice(0, 3)
+          .map(i => `<b>${i.quantity}×</b> ${i.productName}`).join('<br>');
+        const more = (o.items || []).length > 3 ? `<br><i>+${o.items.length - 3} more</i>` : '';
+        return `<div class="otable-order-row">
+          <div class="otable-order-top">
+            <span class="otable-oid">${o.orderId.slice(-6)}</span>
+            <span class="otable-amt">₹${Math.round(o.orderAmount)}</span>
+          </div>
+          <div class="otable-items">${items}${more}</div>
+        </div>`;
+      }).join('');
+
+      card.innerHTML = `
+        <div class="otable-card-header">
+          <span class="otable-num">Table ${tableNum}</span>
+          <span class="otable-badge ${badgeClass}">${STATUS_LABEL_O[topStatus] || topStatus}</span>
+        </div>
+        <div class="otable-orders">${orderHTML}${orders.length > 2 ? `<div style="font-size:.7rem;color:#777;padding-top:4px">+${orders.length - 2} more</div>` : ''}</div>
+      `;
+    });
+
+    if (_oModalTable !== null) openOModal(_oModalTable, true);
+  }
+
+  // ── Render served orders list ─────────────────────────────────────────────────
+  async function renderServedOrdersList() {
+    const container = document.getElementById('orders-served-list');
+    const empty     = document.getElementById('orders-empty');
+    const banner    = document.getElementById('orders-ready-banner');
+    banner.classList.remove('show');
+    container.innerHTML = '<div style="padding:12px;color:#777;font-size:.85rem;">Loading…</div>';
+    empty.classList.remove('show');
+
+    try {
+      const today = new Date();
+      const dateStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+      const res = await fetch(`/v1/orders/served/today?date=${dateStr}`);
+      if (!res.ok) throw new Error('Failed');
+      const orders = await res.json();
+      const bnMap = await _nameBnLookup();
+
+      if (orders.length === 0) {
+        container.innerHTML = '';
+        document.getElementById('orders-empty-label').textContent = 'No served orders today';
+        empty.classList.add('show');
+        return;
+      }
+
+      container.innerHTML = `<div style="font-size:.78rem;color:#777;padding:4px 0 8px">${orders.length} served today</div>` +
+        orders.map(order => {
+          const timeStr = order.orderDate ? (() => {
+            try { return new Date(order.orderDate.replace(' ','T')+'Z').toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}); }
+            catch(_) { return ''; }
+          })() : '';
+          const tableLabel = order.tableNumber ? `Table ${order.tableNumber}` : 'Walk-in';
+          const itemsHTML = (order.items||[]).map(i => {
+            const bn = bnMap[i.productName] || '';
+            const isParcel = (i.deliveryType || 'TABLE') === 'PARCEL';
+            const dtBadge = `<span style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:.65rem;font-weight:700;border:1px solid ${isParcel ? '#1976D2' : 'var(--brand)'};background:${isParcel ? '#E3F2FD' : '#FFF3E0'};color:${isParcel ? '#1565C0' : 'var(--brand)'};margin-right:3px">${isParcel ? 'P' : 'T'}</span>`;
+            return `<div class="oserved-item-row">
+              <span>${dtBadge}<b style="color:var(--brand)">${i.quantity}×</b> <span class="item-en">${i.productName}</span>${bn ? ` <span class="item-bn">/ ${bn}</span>` : ''}</span>
+              <span>₹${Math.round(i.totalPrice)}</span>
+            </div>`;
+          }).join('');
+          return `<div class="oserved-card">
+            <div class="oserved-header" onclick="this.closest('.oserved-card').classList.toggle('expanded')">
+              <div class="oserved-left">
+                <div class="oserved-table">${tableLabel}</div>
+                <div class="oserved-meta">${order.orderId.slice(-8)} · ${timeStr}</div>
+              </div>
+              <div class="oserved-right">
+                <span class="oserved-amt">₹${Math.round(order.orderAmount)}</span>
+                <span style="color:#ccc;font-size:.7rem">▼</span>
+              </div>
+            </div>
+            <div class="oserved-body">
+              ${itemsHTML}
+              <div class="oserved-total-row"><span>Total</span><span>₹${Math.round(order.orderAmount)}</span></div>
+            </div>
+          </div>`;
+        }).join('');
+    } catch(e) {
+      container.innerHTML = '<div style="padding:12px;color:#c62828;font-size:.85rem;">Failed to load served orders.</div>';
+    }
+  }
+
+  // ── Order detail modal ────────────────────────────────────────────────────────
+  async function openOModal(tableNum, silent) {
+    _oModalTable = tableNum;
+    const orders = _oAllOrders.filter(o => o.tableNumber === tableNum);
+    document.getElementById('omodal-title').textContent = `Table ${tableNum}`;
+    document.getElementById('omodal-sub').textContent =
+      `${orders.length} active order${orders.length !== 1 ? 's' : ''}`;
+
+    const bnMap = await _nameBnLookup();
+
+    document.getElementById('omodal-orders').innerHTML = orders.map(o => {
+      const badgeClass = o.orderStatus === 'READY' ? 'obadge-ready' :
+                         o.orderStatus === 'PREPARING' ? 'obadge-preparing' : 'obadge-new';
+      const items = (o.items || []).map(i => {
+        const bn = bnMap[i.productName] || '';
+        const isParcel = (i.deliveryType || 'TABLE') === 'PARCEL';
+        const dtBadge = `<span style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:.68rem;font-weight:700;border:1px solid ${isParcel ? '#1976D2' : 'var(--brand)'};background:${isParcel ? '#E3F2FD' : '#FFF3E0'};color:${isParcel ? '#1565C0' : 'var(--brand)'};margin-right:4px">${isParcel ? 'P' : 'T'}</span>`;
+        const isDone = i.itemStatus === 'SERVED';
+        const itemStyle = isDone ? 'text-decoration:line-through;color:#aaa' : '';
+        return `<div class="omodal-item-row">
+          <span style="${itemStyle}">
+            ${dtBadge}<b style="color:var(--brand)">${i.quantity}×</b> ${i.productName}
+            ${bn ? `<span style="display:block;font-size:.72rem;color:#888;margin-left:1.2em">${bn}</span>` : ''}
+          </span>
+          <span style="${itemStyle}">₹${Math.round(i.totalPrice)}</span>
+        </div>`;
+      }).join('');
+      return `<div class="omodal-order-block">
+        <div class="omodal-order-header">
+          <span class="omodal-oid">${o.orderId}</span>
+          <span class="otable-badge ${badgeClass}">${STATUS_LABEL_O[o.orderStatus] || o.orderStatus}</span>
+        </div>
+        ${items}
+        <div class="omodal-total"><span>Total</span><span>₹${Math.round(o.orderAmount)}</span></div>
+        ${o.instructions ? `<div style="margin-top:8px;padding:8px 10px;background:#fff8e1;border-left:3px solid #e65c00;border-radius:6px;font-size:.82rem;color:#555;">📝 <strong>Instructions:</strong> ${o.instructions}</div>` : ''}
+        ${o.orderStatus === 'READY' ? `<button onclick="markOrderServed('${o.orderId}')" style="width:100%;margin-top:10px;padding:12px;background:#2e7d32;color:#fff;border:none;border-radius:10px;font-size:.95rem;font-weight:700;cursor:pointer;letter-spacing:.3px;">🍽️ Mark Order Served</button>` : ''}
+      </div>`;
+    }).join('');
+
+    if (!silent) document.getElementById('omodal-overlay').classList.add('open');
+  }
+
+  function closeOModal() {
+    document.getElementById('omodal-overlay').classList.remove('open');
+    _oModalTable = null;
+  }
+
+  async function markOrderServed(orderId) {
+    try {
+      const res = await fetch(`/v1/orders/${orderId}/dine-in-status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'SERVED' })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const order = _oAllOrders.find(o => o.orderId === orderId);
+      if (order) order.orderStatus = 'SERVED';
+      closeOModal();
+      fetchOrdersView();
+    } catch (e) {
+      alert('Could not mark order as served. Please try again.');
+      console.error('markOrderServed error:', e);
+    }
+  }
+
+  // ── Bills tab ─────────────────────────────────────────────────────────────────
+  // Set date picker default to today
+  (function() {
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm   = String(today.getMonth() + 1).padStart(2, '0');
+    const dd   = String(today.getDate()).padStart(2, '0');
+    const el   = document.getElementById('bills-date');
+    if (el) el.value = `${yyyy}-${mm}-${dd}`;
+  })();
+
+  async function loadBills() {
+    const dateVal = document.getElementById('bills-date').value;
+    const list    = document.getElementById('bills-list');
+    const empty   = document.getElementById('bills-empty');
+    const summary = document.getElementById('bills-summary');
+    list.innerHTML = '';
+    empty.classList.remove('show');
+    summary.textContent = 'Loading…';
+
+    try {
+      const res = await fetch(`/v1/orders/served/today${dateVal ? '?date=' + dateVal : ''}`);
+      if (!res.ok) throw new Error('Failed');
+      const orders = await res.json();
+
+      if (orders.length === 0) {
+        summary.textContent = '';
+        empty.classList.add('show');
+        return;
+      }
+
+      const total = orders.reduce((s, o) => s + o.orderAmount, 0);
+      summary.textContent = `${orders.length} orders · Total ₹${Math.round(total)}`;
+
+      const _billOrders = {};
+
+      orders.forEach(order => {
+        _billOrders[order.orderId] = order;
+
+        const card = document.createElement('div');
+        card.className = 'bill-card';
+
+        const timeStr = order.orderDate ? (() => {
+          try {
+            const d = new Date(order.orderDate.replace(' ', 'T') + 'Z');
+            return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+          } catch(_) { return order.orderDate; }
+        })() : '';
+
+        const tableLabel = order.tableNumber ? `Table ${order.tableNumber}` : 'Walk-in';
+        const custLabel  = order.customerName && order.customerName !== 'Guest' ? ` · ${order.customerName}` : '';
+
+        const itemsHTML = (order.items || []).map(i =>
+          `<div class="bill-item-row">
+            <span><b style="color:var(--brand)">${i.quantity}×</b> ${i.productName}</span>
+            <span>₹${Math.round(i.totalPrice)}</span>
+          </div>`
+        ).join('');
+
+        card.innerHTML = `
+          <div class="bill-card-header" onclick="this.closest('.bill-card').classList.toggle('expanded')">
+            <div class="bill-card-left">
+              <div class="bill-card-id">${order.orderId}</div>
+              <div class="bill-card-meta">${tableLabel}${custLabel}</div>
+              <div class="bill-card-time">${timeStr}</div>
+            </div>
+            <div class="bill-card-right">
+              <span class="bill-card-amount">₹${Math.round(order.orderAmount)}</span>
+              <span class="bill-expand-icon">▼</span>
+            </div>
+          </div>
+          <div class="bill-card-body">
+            ${itemsHTML}
+            <div class="bill-total-row"><span>Total</span><span>₹${Math.round(order.orderAmount)}</span></div>
+            <div class="bill-actions">
+              <button class="bill-print-btn" data-oid="${order.orderId}">🖨️ Print Bill</button>
+              <button class="bill-feedback-btn" data-oid="${order.orderId}">⭐ Take Feedback</button>
+            </div>
+          </div>
+        `;
+
+        card.querySelector('.bill-print-btn').onclick = () => askPayMode(_billOrders[order.orderId], null);
+        card.querySelector('.bill-feedback-btn').onclick = () => openFeedback(_billOrders[order.orderId]);
+        list.appendChild(card);
+      });
+    } catch(e) {
+      summary.textContent = 'Failed to load orders.';
+      console.error(e);
+    }
+  }
+
+  // ── Bluetooth thermal printer (Web Bluetooth + ESC/POS) ──────────────────────
+  const _BT_KNOWN = [
+    { svc: '000018f0-0000-1000-8000-00805f9b34fb', chr: '00002af1-0000-1000-8000-00805f9b34fb' },
+    { svc: 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', chr: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f' },
+    { svc: '49535343-fe7d-4ae5-8fa9-9fafd205e455', chr: '49535343-8841-43f4-a8d4-ecbe34729bb3' },
+    { svc: '0000ff00-0000-1000-8000-00805f9b34fb', chr: '0000ff02-0000-1000-8000-00805f9b34fb' },
+  ];
+
+  let _btDevice = null;
+  let _btChar   = null;
+
+  async function _btConnect() {
+    try {
+      const device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: _BT_KNOWN.map(u => u.svc),
+      });
+
+      const server = await device.gatt.connect();
+
+      let char = null;
+      for (const { svc, chr } of _BT_KNOWN) {
+        try {
+          const service = await server.getPrimaryService(svc);
+          char = await service.getCharacteristic(chr);
+          break;
+        } catch (_) { /* try next */ }
+      }
+
+      if (!char) {
+        const services = await server.getPrimaryServices();
+        outer: for (const svc of services) {
+          const chars = await svc.getCharacteristics();
+          for (const c of chars) {
+            if (c.properties.write || c.properties.writeWithoutResponse) {
+              char = c; break outer;
+            }
+          }
+        }
+      }
+
+      if (!char) throw new Error('No writable characteristic found on this device');
+
+      _btDevice = device;
+      _btChar   = char;
+      device.addEventListener('gattserverdisconnected', () => {
+        _btDevice = null; _btChar = null;
+        _updateBtStatus();
+      });
+      _updateBtStatus();
+      return true;
+    } catch (e) {
+      console.error('[BT]', e);
+      alert('Bluetooth error: ' + e.message);
+      _btDevice = null; _btChar = null;
+      _updateBtStatus();
+      return false;
+    }
+  }
+
+  function _updateBtStatus() {
+    document.querySelectorAll('.bt-status-dot').forEach(el => {
+      el.textContent = _btChar ? '🟢' : '⚪';
+      el.title       = _btChar ? 'Printer connected — tap to reconnect' : 'No printer — tap to connect';
+    });
+  }
+
+  async function _btWrite(bytes) {
+    if (!_btChar) throw new Error('Printer not connected');
+    const CHUNK = 20;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      await _btChar.writeValue(bytes.slice(i, i + CHUNK));
+    }
+  }
+
+  // ── ESC/POS helpers ───────────────────────────────────────────────────────────
+  const ESC = 0x1B, GS = 0x1D, LF = 0x0A;
+
+  function _enc(str) {
+    str = str.replace(/₹/g, 'Rs').replace(/[^\x00-\x7F]/g, '?');
+    return new TextEncoder().encode(str);
+  }
+
+  function _line(text = '') { return [..._enc(text), LF]; }
+  function _center(text)    { return [ESC, 0x61, 0x01, ..._enc(text), LF]; }
+  function _left()          { return [ESC, 0x61, 0x00]; }
+  function _bold(on)        { return [ESC, 0x45, on ? 1 : 0]; }
+  function _size(w, h)      { return [GS, 0x21, ((w - 1) << 4) | (h - 1)]; }
+  function _divider()       { return _line('--------------------------------'); }
+
+  function _cols(left, right) {
+    const total = 32;
+    const gap = Math.max(1, total - left.length - right.length);
+    return _line(left + ' '.repeat(gap) + right);
+  }
+
+  function _buildEscPos(order) {
+    const items    = order.items || [];
+    const total    = Math.round(order.orderAmount ?? 0);
+    const tableNo  = order.tableNumber ? `Table ${order.tableNumber}` : 'Walk-in';
+    const custName   = order.customerName && order.customerName !== 'Guest' ? order.customerName : '';
+    const orderId    = order.orderId ?? '';
+    const payMode    = order.paymentMethod || 'Cash';
+    const dateStr    = order.orderDate ? (() => {
+      try {
+        const d = new Date(order.orderDate.replace(' ', 'T') + 'Z');
+        return d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+      } catch(_) { return order.orderDate; }
+    })() : new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+    const bytes = [
+      ESC, 0x40,
+      ..._size(2, 2), ..._center('SB CAFE'),
+      ..._size(1, 1), ..._center('sastabazaarcafe.in'),
+      ..._center('97495 94590'),
+      ..._line(),
+      ..._divider(),
+      ..._left(),
+      ..._line(tableNo + (custName ? `  ${custName}` : '')),
+      ..._line(`Order: ${orderId}`),
+      ..._line(`Date : ${dateStr}`),
+      ..._line(`Pay  : ${payMode}`),
+      ...(order.instructions ? [..._line(`Note : ${order.instructions.substring(0, 30)}`)] : []),
+      ..._divider(),
+      ..._bold(true),
+      ..._line('Item                 Qty   Amt'),
+      ..._bold(false),
+      ..._divider(),
+    ];
+
+    for (const item of items) {
+      const name = (item.productName || '').substring(0, 20).padEnd(20);
+      const qty  = String(item.quantity).padStart(3);
+      const amt  = `Rs${Math.round(item.totalPrice)}`.padStart(7);
+      bytes.push(..._line(`${name}${qty}${amt}`));
+    }
+
+    bytes.push(
+      ..._divider(),
+      ..._bold(true), ..._size(1, 2),
+      ..._cols('TOTAL', `Rs${total}`),
+      ..._size(1, 1), ..._bold(false),
+      ..._divider(),
+      ..._center('Thank you! Please visit again'),
+      ..._line(), ..._line(), ..._line(),
+      GS, 0x56, 0x41, 0x10,
+    );
+
+    return new Uint8Array(bytes);
+  }
+
+  async function _btPrint(order) {
+    if (!_btChar) {
+      const ok = await _btConnect();
+      if (!ok) { alert('Could not connect to printer. Make sure Bluetooth is on and printer is nearby.'); return; }
+    }
+    try {
+      const bytes = _buildEscPos(order);
+      await _btWrite(bytes);
+    } catch (e) {
+      _btDevice = null; _btChar = null;
+      const ok = await _btConnect();
+      if (!ok) { alert('Printer disconnected. Please try again.'); return; }
+      await _btWrite(_buildEscPos(order));
+    }
+  }
+
+  // ── Payment mode picker → then print ─────────────────────────────────────────
+  function askPayMode(order, savedItems) {
+    document.getElementById('_paymode-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = '_paymode-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;display:flex;align-items:center;justify-content:center;';
+    overlay.onclick = () => overlay.remove();
+
+    const sheet = document.createElement('div');
+    sheet.style.cssText = 'background:#fff;border-radius:16px;padding:22px 20px 18px;width:300px;text-align:center;';
+    sheet.onclick = e => e.stopPropagation();
+
+    sheet.innerHTML = `
+      <div style="font-size:15px;font-weight:700;margin-bottom:6px;">💳 Payment Mode</div>
+      <div style="font-size:12px;color:#777;margin-bottom:18px;">Select before printing the bill</div>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button data-pay="Cash"  style="flex:1;padding:12px 0;border:2px solid #e8e8e8;border-radius:12px;font-size:14px;font-weight:700;background:#fff;cursor:pointer;">💵 Cash</button>
+        <button data-pay="UPI"   style="flex:1;padding:12px 0;border:2px solid #e8e8e8;border-radius:12px;font-size:14px;font-weight:700;background:#fff;cursor:pointer;">📱 UPI</button>
+        <button data-pay="Card"  style="flex:1;padding:12px 0;border:2px solid #e8e8e8;border-radius:12px;font-size:14px;font-weight:700;background:#fff;cursor:pointer;">💳 Card</button>
+      </div>
+    `;
+
+    sheet.querySelectorAll('button[data-pay]').forEach(btn => {
+      btn.onmouseenter = () => btn.style.borderColor = '#e65c00';
+      btn.onmouseleave = () => btn.style.borderColor = '#e8e8e8';
+      btn.onclick = () => {
+        overlay.remove();
+        const o = order ? { ...order, paymentMethod: btn.dataset.pay } : null;
+        printBill(o, savedItems, btn.dataset.pay);
+      };
+    });
+
+    overlay.appendChild(sheet);
+    document.body.appendChild(overlay);
+  }
+
+  // ── Bill printing ─────────────────────────────────────────────────────────────
+  async function printBill(order, savedItems, payModeOverride) {
+    if (!order && !savedItems) return;
+
+    const btOrder = order ? order : {
+      orderId: '',
+      orderAmount: (savedItems || []).reduce((s, i) => s + i.price, 0),
+      tableNumber: null,
+      customerName: null,
+      orderDate: null,
+      items: (savedItems || []).map(i => ({
+        productName: i.name,
+        quantity: i.qty,
+        unitPrice: i.price / i.qty,
+        totalPrice: i.price,
+      })),
+    };
+
+    if (navigator.bluetooth) {
+      await _btPrint(btOrder);
+      return;
+    }
+
+    // Fallback: iframe print preview
+    const items    = btOrder.items.map(i => ({ name: i.productName, qty: i.quantity, unitPrice: i.unitPrice, total: i.totalPrice }));
+    const total    = Math.round(btOrder.orderAmount ?? 0);
+    const orderId  = btOrder.orderId ?? '';
+    const tableNo  = btOrder.tableNumber ?? '';
+    const custName  = btOrder.customerName && btOrder.customerName !== 'Guest' ? btOrder.customerName : '';
+    const payMode    = payModeOverride || btOrder.paymentMethod || 'Cash';
+    const instrNote  = btOrder.instructions || null;
+    const orderDate = btOrder.orderDate ? (() => {
+      try {
+        const d = new Date(btOrder.orderDate.replace(' ', 'T') + 'Z');
+        return d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+      } catch(_) { return btOrder.orderDate; }
+    })() : new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+    const itemRows = items.map(i => `
+      <tr>
+        <td>${i.name}</td>
+        <td style="text-align:center">${i.qty}</td>
+        <td style="text-align:right">₹${Math.round(i.unitPrice)}</td>
+        <td style="text-align:right">₹${Math.round(i.total)}</td>
+      </tr>`).join('');
+
+    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+      *{box-sizing:border-box;margin:0;padding:0}
+      body{font-family:'Courier New',monospace;font-size:13px;width:280px;margin:0 auto;padding:12px 8px 32px}
+      .center{text-align:center}.brand{font-size:18px;font-weight:900}
+      hr{border:none;border-top:1px dashed #999;margin:8px 0}
+      table{width:100%;border-collapse:collapse}
+      th{font-size:10px;border-bottom:1px solid #000;padding:3px 0}
+      td{padding:4px 0;font-size:12px}
+      .total{display:flex;justify-content:space-between;font-weight:900;font-size:14px;padding-top:6px}
+      @media print{.no-print{display:none}}
+    </style></head><body>
+      <div class="center"><div class="brand">SB CAFE</div><div style="font-size:11px">sastabazaarcafe.in</div></div>
+      <hr>
+      <div style="font-size:11px">
+        ${tableNo ? `Table: ${tableNo}<br>` : ''}${custName ? `Name: ${custName}<br>` : ''}
+        Order: ${orderId}<br>Date: ${orderDate}<br>Pay: ${payMode}
+        ${instrNote ? `<br><span style="color:#c14f00;font-weight:700">📝 Note: ${instrNote}</span>` : ''}
+      </div>
+      <hr>
+      <table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead>
+      <tbody>${itemRows}</tbody></table>
+      <hr>
+      <div class="total"><span>TOTAL</span><span>₹${total}</span></div>
+      <hr>
+      <div class="center" style="font-size:11px;margin-top:10px">Thank you! Please visit again 🙏</div>
+      <div class="center no-print" style="margin-top:16px">
+        <button onclick="window.print()" style="padding:10px 28px;background:#e65c00;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700">🖨️ Print</button>
+      </div>
+    </body></html>`;
+
+    document.getElementById('_print-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = '_print-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;border-radius:14px;overflow:hidden;width:340px;max-height:90vh;display:flex;flex-direction:column;';
+    const toolbar = document.createElement('div');
+    toolbar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#1a1a1a;';
+    toolbar.innerHTML = '<span style="color:#fff;font-weight:700;font-size:14px;">🧾 Bill Preview</span>'
+      + '<div style="display:flex;gap:8px;">'
+      + '<button onclick="document.getElementById(\'_print-overlay\').querySelector(\'iframe\').contentWindow.print()" style="padding:6px 16px;background:#e65c00;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer;">🖨️ Print</button>'
+      + '<button onclick="document.getElementById(\'_print-overlay\').remove()" style="padding:6px 12px;background:#555;color:#fff;border:none;border-radius:8px;cursor:pointer;">✕ Close</button>'
+      + '</div>';
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'flex:1;border:none;min-height:400px;';
+    box.appendChild(toolbar); box.appendChild(iframe);
+    overlay.appendChild(box); document.body.appendChild(overlay);
+    iframe.srcdoc = html;
+  }
+
+  // ── Feedback ──────────────────────────────────────────────────────────────────
+  let _fbOrder = null;
+  const _fbItemRatings = {};  // productName → 1-5
+  let _fbService = 0;
+  let _fbAtmosphere = 0;
+
+  function _makeStars(containerId, onSet) {
+    const el = document.getElementById(containerId);
+    el.innerHTML = '';
+    for (let i = 1; i <= 5; i++) {
+      const s = document.createElement('span');
+      s.className = 'fb-star';
+      s.textContent = '★';
+      s.dataset.val = i;
+      s.onclick = () => {
+        const val = parseInt(s.dataset.val);
+        onSet(val);
+        el.querySelectorAll('.fb-star').forEach(x =>
+          x.classList.toggle('on', parseInt(x.dataset.val) <= val));
+      };
+      el.appendChild(s);
+    }
+  }
+
+  function _makeItemStars(name) {
+    const row = document.createElement('div');
+    row.className = 'fb-item-row';
+    row.innerHTML = `<span class="fb-item-name">${name}</span>`;
+    const stars = document.createElement('div');
+    stars.className = 'fb-stars';
+    for (let i = 1; i <= 5; i++) {
+      const s = document.createElement('span');
+      s.className = 'fb-star';
+      s.textContent = '★';
+      s.style.fontSize = '1.3rem';
+      s.dataset.val = i;
+      s.onclick = () => {
+        const val = parseInt(s.dataset.val);
+        _fbItemRatings[name] = val;
+        stars.querySelectorAll('.fb-star').forEach(x =>
+          x.classList.toggle('on', parseInt(x.dataset.val) <= val));
+      };
+      stars.appendChild(s);
+    }
+    row.appendChild(stars);
+    return row;
+  }
+
+  function openFeedback(order) {
+    _fbOrder = order;
+    Object.keys(_fbItemRatings).forEach(k => delete _fbItemRatings[k]);
+    _fbService = 0;
+    _fbAtmosphere = 0;
+
+    // Sub-heading
+    const tableLabel = order.tableNumber ? `Table ${order.tableNumber}` : 'Walk-in';
+    document.getElementById('fb-sub').textContent = `${order.orderId} · ${tableLabel}`;
+
+    // Pre-fill mobile if available
+    const mobile = order.customerPhone && order.customerPhone !== '0000000000' ? order.customerPhone : '';
+    document.getElementById('fb-mobile').value = mobile;
+    document.getElementById('fb-comment').value = '';
+
+    // Item rows
+    const itemsEl = document.getElementById('fb-items');
+    itemsEl.innerHTML = '';
+    (order.items || []).forEach(i => itemsEl.appendChild(_makeItemStars(i.productName)));
+
+    // Service & atmosphere stars
+    _makeStars('fb-stars-service',    v => { _fbService = v; });
+    _makeStars('fb-stars-atmosphere', v => { _fbAtmosphere = v; });
+
+    document.getElementById('fb-overlay').classList.add('open');
+  }
+
+  function closeFeedback() {
+    document.getElementById('fb-overlay').classList.remove('open');
+    _fbOrder = null;
+  }
+
+  async function saveFeedback() {
+    if (!_fbOrder) return;
+    const mobile  = document.getElementById('fb-mobile').value.trim() || null;
+    const comment = document.getElementById('fb-comment').value.trim() || null;
+
+    const itemRatingsArr = Object.entries(_fbItemRatings).map(([name, rating]) => ({ name, rating }));
+
+    const payload = {
+      orderId:           _fbOrder.orderId,
+      mobileNumber:      mobile,
+      customerName:      _fbOrder.customerName || null,
+      tableNumber:       _fbOrder.tableNumber  || null,
+      itemRatings:       JSON.stringify(itemRatingsArr),
+      serviceRating:     _fbService    || null,
+      atmosphereRating:  _fbAtmosphere || null,
+      comment:           comment,
+    };
+
+    try {
+      const res = await fetch(`/v1/feedback`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      closeFeedback();
+      // Show brief success toast
+      const t = document.createElement('div');
+      t.textContent = '✅ Feedback saved!';
+      t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#2e7d32;color:#fff;padding:10px 22px;border-radius:20px;font-weight:700;font-size:.9rem;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,.2)';
+      document.body.appendChild(t);
+      setTimeout(() => t.remove(), 2500);
+    } catch(e) {
+      alert('Could not save feedback. Please try again.');
+      console.error(e);
+    }
+  }
+
+  window.openFeedback  = openFeedback;
+  window.closeFeedback = closeFeedback;
+  window.saveFeedback  = saveFeedback;
+
+  // ── Boot: start on orders tab ─────────────────────────────────────────────────
+  switchTab('orders');
+</script>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/v1/manage-sw.js');
+  }
+</script>
+</body>
+</html>

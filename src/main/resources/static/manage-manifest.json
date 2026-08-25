@@ -1,0 +1,24 @@
+{
+  "name": "Swadmahal Manage",
+  "short_name": "Manage",
+  "description": "Swadmahal order management dashboard",
+  "start_url": "/v1/manage.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#e65c00",
+  "theme_color": "#e65c00",
+  "icons": [
+    {
+      "src": "/v1/manage-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/v1/manage-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

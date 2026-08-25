@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Download Swadmahal App</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #fff8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: #1a1a1a;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 20px;
+      padding: 36px 28px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      text-align: center;
+    }
+
+    .logo {
+      width: 80px;
+      height: 80px;
+      border-radius: 18px;
+      background: #e65c00;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 20px;
+      font-size: 36px;
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 800;
+      color: #e65c00;
+      margin-bottom: 6px;
+    }
+
+    .tagline {
+      font-size: 14px;
+      color: #888;
+      margin-bottom: 28px;
+    }
+
+    .features {
+      text-align: left;
+      margin-bottom: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .feature {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      color: #444;
+    }
+
+    .feature-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: #fff3e8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .download-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: #e65c00;
+      color: #fff;
+      text-decoration: none;
+      border-radius: 14px;
+      padding: 16px 24px;
+      font-size: 16px;
+      font-weight: 700;
+      width: 100%;
+      margin-bottom: 16px;
+      transition: background 0.2s;
+    }
+
+    .download-btn:active { background: #c94f00; }
+
+    .download-btn svg {
+      width: 22px;
+      height: 22px;
+      fill: white;
+    }
+
+    .filesize {
+      font-size: 12px;
+      color: #aaa;
+      margin-bottom: 24px;
+    }
+
+    .steps {
+      background: #f9f9f9;
+      border-radius: 12px;
+      padding: 16px;
+      text-align: left;
+    }
+
+    .steps-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #555;
+      margin-bottom: 10px;
+    }
+
+    .step {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      margin-bottom: 8px;
+      font-size: 13px;
+      color: #555;
+      line-height: 1.4;
+    }
+
+    .step:last-child { margin-bottom: 0; }
+
+    .step-num {
+      background: #e65c00;
+      color: white;
+      border-radius: 50%;
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .footer {
+      margin-top: 24px;
+      font-size: 12px;
+      color: #bbb;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">🍽️</div>
+    <h1>Swadmahal</h1>
+    <p class="tagline">Order food directly from your table</p>
+
+    <div class="features">
+      <div class="feature">
+        <div class="feature-icon">📋</div>
+        <span>Browse full menu with prices</span>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">🛒</div>
+        <span>Order directly from your table</span>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">⚡</div>
+        <span>Faster service, no waiting</span>
+      </div>
+    </div>
+
+    <a class="download-btn" href="/app/swadmahal.apk" download="swadmahal.apk">
+      <svg viewBox="0 0 24 24"><path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"/></svg>
+      Download App (Android)
+    </a>
+    <div class="filesize">~53 MB &nbsp;·&nbsp; Android 6.0 and above</div>
+
+    <div class="steps">
+      <div class="steps-title">📲 How to install</div>
+      <div class="step">
+        <div class="step-num">1</div>
+        <span>Tap the button above to download</span>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <span>Open the downloaded file from your notifications</span>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <span>If asked, tap <strong>Settings</strong> → enable <strong>Install unknown apps</strong></span>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <span>Tap <strong>Install</strong> and enjoy!</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">© Swadmahal · sastabazaarcafe.in</div>
+</body>
+</html>
