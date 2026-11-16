@@ -19,8 +19,15 @@ public class StockNeeded {
     @Column(name = "entry_date", nullable = false)
     private LocalDate entryDate;
 
+    /**
+     * JSON object mapping item name → free-text quantity to bring, e.g.
+     * {"দুধ":"2 pkt","চীজ":"500g"}. Staff type the unit themselves (kg, g,
+     * ml, L, box, pkt, ...) since units vary per item and don't always
+     * match the stock catalog's own unit field. Stored as TEXT; parsed
+     * manually like receivedItems. Defaults to "1" for legacy/unset rows.
+     */
     @Column(name = "item_names", nullable = false, columnDefinition = "TEXT")
-    private String itemNames; // comma-separated
+    private String itemNames;
 
     @Column(name = "item_count", nullable = false)
     private Integer itemCount;

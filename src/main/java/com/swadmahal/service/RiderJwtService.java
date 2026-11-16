@@ -71,8 +71,12 @@ public class RiderJwtService {
     }
 
     /**
-     * Generates a short-lived (10 min) temp token containing only the phone number.
+     * Generates a short-lived temp token containing only the phone number.
      * Used to authenticate the /register call before a riderId exists.
+     *
+     * Expiry is generous (not seconds/minutes) because registration involves
+     * picking/cropping two document photos, which can take riders well past
+     * a tight window — a 10-minute expiry was observed failing real signups.
      *
      * @param phone 10-digit phone number
      * @return signed JWT string
@@ -84,7 +88,7 @@ public class RiderJwtService {
                 .claim(CLAIM_PHONE, phone)
                 .claim(CLAIM_TEMP, true)
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plus(10, ChronoUnit.MINUTES)))
+                .expiration(Date.from(now.plus(2, ChronoUnit.HOURS)))
                 .signWith(key())
                 .compact();
     }

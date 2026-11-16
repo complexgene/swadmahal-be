@@ -13,4 +13,8 @@ public class AddressRequest {
     private String fullAddress;
 
     private boolean isDefault = false;
+
+    private Double latitude;
+
+    private Double longitude;
 }

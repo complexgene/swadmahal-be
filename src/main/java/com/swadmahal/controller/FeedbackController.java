@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -32,12 +33,28 @@ public class FeedbackController {
     }
 
     /**
-     * List all feedback (for admin/campaign use).
+     * List all feedback (for admin/campaign use, and the partner app's
+     * "Historical" feedback view).
      * GET /v1/feedback
      */
     @GetMapping
     public ResponseEntity<List<Feedback>> getAllFeedback() {
         return ResponseEntity.ok(feedbackRepo.findAllByOrderByCreatedAtDesc());
+    }
+
+    /**
+     * Feedback submitted on a specific day (dine-in + online together —
+     * distinguish via tableNumber being non-null). Used by the partner app's
+     * Feedback tab for the daily view.
+     * GET /v1/feedback/today
+     * Optional ?date=YYYY-MM-DD to fetch a specific date.
+     */
+    @GetMapping("/today")
+    public ResponseEntity<List<Feedback>> getFeedbackForDate(
+            @RequestParam(required = false) String date) {
+        LocalDate d = date != null ? LocalDate.parse(date) : LocalDate.now();
+        return ResponseEntity.ok(feedbackRepo.findByCreatedAtBetweenOrderByCreatedAtDesc(
+                d.atStartOfDay(), d.plusDays(1).atStartOfDay()));
     }
 
     /**
@@ -47,5 +64,27 @@ public class FeedbackController {
     @GetMapping("/mobile/{mobile}")
     public ResponseEntity<List<Feedback>> getByMobile(@PathVariable String mobile) {
         return ResponseEntity.ok(feedbackRepo.findByMobileNumberOrderByCreatedAtDesc(mobile));
+    }
+
+    /**
+     * Whether feedback has already been submitted for an order — used by the
+     * customer app to decide whether to still show the "rate your order" prompt.
+     * GET /v1/feedback/order/{orderId}/exists
+     */
+    @GetMapping("/order/{orderId}/exists")
+    public ResponseEntity<Map<String, Boolean>> existsForOrder(@PathVariable String orderId) {
+        return ResponseEntity.ok(Map.of("exists", feedbackRepo.existsByOrderId(orderId)));
+    }
+
+    /**
+     * The feedback submitted for a specific order, if any — used by the partner
+     * app to show the customer's rating/review on a completed order.
+     * GET /v1/feedback/order/{orderId}
+     */
+    @GetMapping("/order/{orderId}")
+    public ResponseEntity<Feedback> getByOrderId(@PathVariable String orderId) {
+        return feedbackRepo.findByOrderId(orderId)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
     }
 }

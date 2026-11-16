@@ -23,4 +23,10 @@ public class CustomerAddress {
 
     @Column(name = "is_default", nullable = false)
     private boolean isDefault = false;
+
+    @Column(name = "latitude")
+    private Double latitude;
+
+    @Column(name = "longitude")
+    private Double longitude;
 }

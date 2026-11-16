@@ -1,7 +1,7 @@
 {
-  "name": "SB Cafe Menu",
-  "short_name": "SB Cafe",
-  "description": "SB Cafe digital menu — browse and order",
+  "name": "Swadmahal Menu",
+  "short_name": "Swadmahal",
+  "description": "Swadmahal digital menu — browse and order",
   "start_url": "/menu.html",
   "display": "standalone",
   "orientation": "any",

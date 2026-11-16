@@ -8,6 +8,7 @@ public class SalesResponse {
     private Long id;
     private String entryDate;
     private Double revenue;
+    private String source;
     private String note;
     private String submittedBy;
 
@@ -16,6 +17,7 @@ public class SalesResponse {
         r.id = s.getId();
         r.entryDate = s.getEntryDate().toString();
         r.revenue = s.getRevenue();
+        r.source = s.getSource();
         r.note = s.getNote();
         r.submittedBy = s.getSubmittedBy();
         return r;

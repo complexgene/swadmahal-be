@@ -51,6 +51,10 @@ public class Order {
     @Column(name = "savings")
     private Double savings;
 
+    /** The promo code actually applied to this order, if any — null if no code was used/valid. */
+    @Column(name = "promo_code", length = 30)
+    private String promoCode;
+
     @Column(name = "delivery_fee")
     private Double deliveryFee;
 
@@ -81,6 +85,20 @@ public class Order {
 
     @Column(name = "rider_phone")
     private String riderPhone;
+
+    // When broadcastToRiders should fire — orderDate + 30% of total prep time.
+    // Null for dine-in orders, which never get broadcast to riders.
+    @Column(name = "rider_broadcast_at")
+    private LocalDateTime riderBroadcastAt;
+
+    @Column(name = "rider_broadcast_sent", nullable = false)
+    private boolean riderBroadcastSent = false;
+
+    // When the kitchen moved this order into PREPARING — the prep-time countdown
+    // on the customer tracking screen starts from here, not from orderDate, so
+    // it matches when cooking actually began rather than when the order queued.
+    @Column(name = "preparing_at")
+    private LocalDateTime preparingAt;
 
     @Column(name = "assigned_at")
     private LocalDateTime assignedAt;

@@ -23,6 +23,11 @@ public class OtpService {
 
     private static final String MSG91_BASE = "https://control.msg91.com/api/v5/otp";
 
+    // Google Play reviewer test account — lets reviewers log in without a real
+    // Indian SIM to receive SMS. Never routes to MSG91 for this number.
+    private static final String REVIEWER_PHONE = "9999999999";
+    private static final String REVIEWER_OTP = "123456";
+
     @Value("${msg91.auth-key}")
     private String authKey;
 
@@ -41,6 +46,10 @@ public class OtpService {
      * MSG91 generates the code and handles delivery — no local state needed.
      */
     public void sendOtp(String phone) {
+        if (REVIEWER_PHONE.equals(phone)) {
+            log.info("[OTP] Reviewer test number {} — skipping MSG91 send", phone);
+            return;
+        }
         log.info("[OTP] Sending MSG91 managed OTP to {}", phone);
         try {
             String url = MSG91_BASE
@@ -68,6 +77,11 @@ public class OtpService {
      * Returns true if MSG91 confirms the code is valid.
      */
     public boolean verifyOtp(String phone, String otp) {
+        if (REVIEWER_PHONE.equals(phone)) {
+            boolean valid = REVIEWER_OTP.equals(otp.trim());
+            log.info("[OTP] Reviewer test number {} — bypass verify: {}", phone, valid);
+            return valid;
+        }
         log.info("[OTP] Verifying MSG91 OTP for {}", phone);
         try {
             String url = MSG91_BASE + "/verify"

@@ -4,6 +4,9 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Download Swadmahal App</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -51,7 +54,43 @@
     .tagline {
       font-size: 14px;
       color: #888;
-      margin-bottom: 28px;
+      margin-bottom: 20px;
+      line-height: 1.5;
+    }
+
+    .bn {
+      font-family: 'Hind Siliguri', 'Noto Sans Bengali', -apple-system, sans-serif;
+      color: #999;
+    }
+
+    .promo {
+      background: #fff3e8;
+      color: #c94f00;
+      font-weight: 700;
+      font-size: 14px;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      line-height: 1.5;
+    }
+
+    .promo .bn {
+      display: block;
+      font-weight: 700;
+      color: #c94f00;
+      font-size: 13px;
+    }
+
+    .cuisines {
+      font-size: 12px;
+      color: #999;
+      margin-bottom: 24px;
+      line-height: 1.6;
+    }
+
+    .cuisines .bn {
+      display: block;
+      font-size: 12px;
     }
 
     .features {
@@ -68,6 +107,11 @@
       gap: 12px;
       font-size: 14px;
       color: #444;
+      line-height: 1.5;
+    }
+
+    .feature .bn {
+      font-size: 12px;
     }
 
     .feature-icon {
@@ -113,6 +157,55 @@
       margin-bottom: 24px;
     }
 
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 20px;
+      color: #ccc;
+      font-size: 12px;
+    }
+
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: #eee;
+    }
+
+    .whatsapp-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: #25D366;
+      color: #fff;
+      text-decoration: none;
+      border-radius: 14px;
+      padding: 16px 24px;
+      font-size: 15px;
+      font-weight: 700;
+      width: 100%;
+      margin-bottom: 6px;
+      transition: background 0.2s;
+    }
+
+    .whatsapp-btn:active { background: #1ea952; }
+
+    .whatsapp-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: white;
+      flex-shrink: 0;
+    }
+
+    .whatsapp-note {
+      font-size: 11px;
+      color: #aaa;
+      margin-bottom: 24px;
+      line-height: 1.5;
+    }
+
     .steps {
       background: #f9f9f9;
       border-radius: 12px;
@@ -127,14 +220,24 @@
       margin-bottom: 10px;
     }
 
+    .steps-title .bn {
+      font-weight: 700;
+      font-size: 12px;
+      margin-left: 6px;
+    }
+
     .step {
       display: flex;
       gap: 10px;
       align-items: flex-start;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
       font-size: 13px;
       color: #555;
-      line-height: 1.4;
+      line-height: 1.5;
+    }
+
+    .step .bn {
+      font-size: 12px;
     }
 
     .step:last-child { margin-bottom: 0; }
@@ -165,20 +268,39 @@
   <div class="card">
     <div class="logo">🍽️</div>
     <h1>Swadmahal</h1>
-    <p class="tagline">Order food directly from your table</p>
+    <p class="tagline">
+      Order food &amp; groceries, delivered home<br/>
+      <span class="bn">বাড়িতে বসে খাবার আর শপিং অর্ডার করুন</span>
+    </p>
+
+    <div class="promo">
+      🎉 50% OFF on your first order
+      <span class="bn">প্রথম অর্ডারে ৫০% ছাড়</span>
+      <br/>🚚 Free delivery at home
+      <span class="bn">ঘরে বসে ফ্রি ডেলিভারি</span>
+    </div>
+
+    <div class="cuisines">
+      Biryani · Chinese · Tandoor · Continental · Indian
+      <span class="bn">বিরিয়ানি · চাইনিজ · তন্দুর · কন্টিনেন্টাল · ইন্ডিয়ান</span>
+    </div>
 
     <div class="features">
       <div class="feature">
-        <div class="feature-icon">📋</div>
-        <span>Browse full menu with prices</span>
+        <div class="feature-icon">🏠</div>
+        <span>Free home delivery, straight to your door<br/><span class="bn">ঘরে বসে পান ফ্রি ডেলিভারি</span></span>
       </div>
       <div class="feature">
-        <div class="feature-icon">🛒</div>
-        <span>Order directly from your table</span>
+        <div class="feature-icon">🛍️</div>
+        <span>Shop groceries in the same app<br/><span class="bn">খাবার আর শপিং এখন একই অ্যাপে</span></span>
+      </div>
+      <div class="feature">
+        <div class="feature-icon">📋</div>
+        <span>Browse the full menu with prices<br/><span class="bn">সম্পূর্ণ মেনু ও দাম দেখুন</span></span>
       </div>
       <div class="feature">
         <div class="feature-icon">⚡</div>
-        <span>Faster service, no waiting</span>
+        <span>Fast delivery, easy ordering<br/><span class="bn">দ্রুত ডেলিভারি, সহজ অর্ডার</span></span>
       </div>
     </div>
 
@@ -188,23 +310,37 @@
     </a>
     <div class="filesize">~53 MB &nbsp;·&nbsp; Android 6.0 and above</div>
 
+    <div class="divider">iPhone user?</div>
+
+    <a class="whatsapp-btn" href="https://wa.me/919749083818?text=Hi%2C%20I%27d%20like%20to%20place%20an%20order" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.2h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2m0 1.67a8.2 8.2 0 0 1 5.83 2.41 8.18 8.18 0 0 1 2.41 5.83c0 4.55-3.7 8.25-8.25 8.25a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.55 3.7-8.25 8.25-8.25M8.53 7.33c-.16 0-.43.06-.66.31-.22.25-.87.85-.87 2.07 0 1.22.89 2.4 1.01 2.57.13.16 1.76 2.67 4.25 3.74.59.26 1.06.41 1.42.52.6.19 1.14.17 1.57.1.48-.07 1.46-.6 1.67-1.18.21-.58.21-1.07.14-1.18-.07-.1-.23-.16-.48-.28-.25-.13-1.46-.72-1.69-.8-.23-.08-.39-.13-.56.13-.16.25-.64.8-.78.97-.14.16-.29.18-.54.06-.25-.13-1.05-.39-2-1.23-.74-.66-1.24-1.47-1.38-1.72-.15-.25-.02-.38.11-.51.11-.11.25-.29.37-.43.12-.14.16-.25.24-.4.08-.16.04-.3-.02-.43-.06-.13-.56-1.36-.78-1.86-.2-.49-.41-.42-.56-.43-.14-.01-.3-.01-.46-.01Z"/></svg>
+      Order via WhatsApp
+    </a>
+    <div class="whatsapp-note">
+      No app needed — chat with us to place your order
+      <span class="bn">অ্যাপ ছাড়াই হোয়াটসঅ্যাপে অর্ডার করুন</span>
+    </div>
+
     <div class="steps">
-      <div class="steps-title">📲 How to install</div>
+      <div class="steps-title">
+        📲 How to install
+        <span class="bn">কীভাবে ইনস্টল করবেন</span>
+      </div>
       <div class="step">
         <div class="step-num">1</div>
-        <span>Tap the button above to download</span>
+        <span>Tap the button above to download<br/><span class="bn">উপরের বাটনে ট্যাপ করে ডাউনলোড করুন</span></span>
       </div>
       <div class="step">
         <div class="step-num">2</div>
-        <span>Open the downloaded file from your notifications</span>
+        <span>Open the downloaded file from your notifications<br/><span class="bn">নোটিফিকেশন থেকে ডাউনলোড করা ফাইলটি খুলুন</span></span>
       </div>
       <div class="step">
         <div class="step-num">3</div>
-        <span>If asked, tap <strong>Settings</strong> → enable <strong>Install unknown apps</strong></span>
+        <span>If asked, tap <strong>Settings</strong> → enable <strong>Install unknown apps</strong><br/><span class="bn">চাইলে <strong>Settings</strong> → <strong>Install unknown apps</strong> চালু করুন</span></span>
       </div>
       <div class="step">
         <div class="step-num">4</div>
-        <span>Tap <strong>Install</strong> and enjoy!</span>
+        <span>Tap <strong>Install</strong> and enjoy!<br/><span class="bn"><strong>Install</strong>-এ ট্যাপ করুন, উপভোগ করুন!</span></span>
       </div>
     </div>
   </div>

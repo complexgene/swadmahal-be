@@ -17,7 +17,10 @@ import java.util.Map;
  * Menu endpoints.
  *
  * Customer-facing (used by menu.html and future customer app):
- *   GET  /v1/menu/items                     → all active items with effective price
+ *   GET  /v1/menu/items                     → all active items with effective price (no cost price)
+ *
+ * Partner app (cost price):
+ *   GET  /v1/menu/items/partner             → all items including costPrice, for profit calculation
  *
  * Partner app (out-of-stock toggle):
  *   GET  /v1/menu/out-of-stock              → list of OOS item IDs
@@ -27,7 +30,7 @@ import java.util.Map;
  * Admin (price / discount management):
  *   GET  /v1/menu/config                    → current global discount %
  *   POST /v1/menu/config/global-discount    → set global discount % for all items
- *   PATCH /v1/menu/items/{id}               → update item base price / per-item discount / active flag
+ *   PATCH /v1/menu/items/{id}               → update item base price / cost price / per-item discount / active flag
  */
 @RestController
 @RequestMapping("/menu")
@@ -78,6 +81,41 @@ public class MenuController {
             return ResponseEntity.badRequest().build();
         }
         return ResponseEntity.ok(menuService.setGlobalDiscount(pct));
+    }
+
+    @PostMapping("/config/global-markup")
+    public ResponseEntity<MenuConfig> setGlobalMarkup(@RequestBody Map<String, Integer> body) {
+        int pct = body.getOrDefault("percent", -1);
+        if (pct < 0 || pct > 500) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(menuService.setGlobalMarkup(pct));
+    }
+
+    // ── First-order discount (new mobile numbers, ONLINE orders only) ─────────
+
+    @PostMapping("/config/first-order-discount")
+    public ResponseEntity<MenuConfig> setFirstOrderDiscount(@RequestBody Map<String, Object> body) {
+        boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
+        int pct = body.get("percent") != null ? ((Number) body.get("percent")).intValue() : -1;
+        int cap = body.get("capRupees") != null ? ((Number) body.get("capRupees")).intValue() : -1;
+        if (pct < 0 || pct > 100 || cap < 0) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(menuService.setFirstOrderDiscount(enabled, pct, cap));
+    }
+
+    // ── Scrolling announcement bar (customer app home screen) ─────────────────
+
+    @PostMapping("/config/announcement")
+    public ResponseEntity<MenuConfig> setAnnouncement(@RequestBody Map<String, Object> body) {
+        boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
+        String text = (String) body.get("text");
+        try {
+            return ResponseEntity.ok(menuService.setAnnouncement(enabled, text));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
     }
 
     // ── Notification pause toggle ─────────────────────────────────────────────
@@ -143,14 +181,83 @@ public class MenuController {
         ));
     }
 
+    // ── Customer app version check ────────────────────────────────────────────
+
+    /**
+     * Returns the minimum required customer app version.
+     * GET /v1/menu/config/customer-app-version
+     * Response: { "minCustomerVersion": "1.0.2", "customerApkUrl": "https://..." }
+     */
+    @GetMapping("/config/customer-app-version")
+    public ResponseEntity<Map<String, String>> getCustomerAppVersion() {
+        MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(MenuConfig::new);
+        String apkUrl = cfg.getCustomerApkUrl() != null ? cfg.getCustomerApkUrl() : "";
+        return ResponseEntity.ok(Map.of(
+            "minCustomerVersion", cfg.getMinCustomerVersion(),
+            "customerApkUrl", apkUrl
+        ));
+    }
+
+    /**
+     * Update the minimum required customer app version and/or APK download URL.
+     * PATCH /v1/menu/config/customer-app-version
+     * Body: { "minCustomerVersion": "1.0.2", "customerApkUrl": "https://sastabazaarcafe.in/app/swadmahal.apk" }
+     */
+    @PatchMapping("/config/customer-app-version")
+    public ResponseEntity<Map<String, String>> setCustomerAppVersion(@RequestBody Map<String, String> body) {
+        String version = body.get("minCustomerVersion");
+        String apkUrl  = body.get("customerApkUrl");
+        if (version != null && !version.matches("\\d+\\.\\d+\\.\\d+")) {
+            return ResponseEntity.badRequest().build();
+        }
+        MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(() -> { MenuConfig c = new MenuConfig(); return menuConfigRepo.save(c); });
+        if (version != null) cfg.setMinCustomerVersion(version);
+        if (apkUrl  != null) cfg.setCustomerApkUrl(apkUrl);
+        menuConfigRepo.save(cfg);
+        log.info("[AppVersion] customer updated — version={}, apkUrl={}", cfg.getMinCustomerVersion(), cfg.getCustomerApkUrl());
+        return ResponseEntity.ok(Map.of(
+            "minCustomerVersion", cfg.getMinCustomerVersion(),
+            "customerApkUrl", cfg.getCustomerApkUrl() != null ? cfg.getCustomerApkUrl() : ""
+        ));
+    }
+
+    // ── Admin — add new item ──────────────────────────────────────────────────
+
+    /**
+     * POST /v1/menu/items
+     * Body: { "name": "Tea", "category": "Beverages", "basePrice": 25,
+     *          "nameBn": "চা" (optional), "isVeg": true (optional) }
+     */
+    @PostMapping("/items")
+    public ResponseEntity<MenuItem> addItem(@RequestBody Map<String, Object> body) {
+        String name = (String) body.get("name");
+        String category = (String) body.get("category");
+        Integer basePrice = body.get("basePrice") != null ? ((Number) body.get("basePrice")).intValue() : null;
+        String nameBn = (String) body.get("nameBn");
+        Boolean isVeg = (Boolean) body.get("isVeg");
+        if (name == null || category == null || basePrice == null) {
+            return ResponseEntity.badRequest().build();
+        }
+        try {
+            MenuItem created = menuService.addItem(name, category, basePrice, nameBn, isVeg);
+            return ResponseEntity.ok(created);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
     // ── Admin — per-item update ───────────────────────────────────────────────
 
     @PatchMapping("/items/{id}")
     public ResponseEntity<MenuItem> updateItem(
             @PathVariable String id,
             @RequestBody Map<String, Object> body) {
+        String name                  = body.containsKey("name")
+                ? (String) body.get("name") : null;
         Integer basePrice            = body.containsKey("basePrice")
                 ? ((Number) body.get("basePrice")).intValue() : null;
+        Integer costPrice            = body.containsKey("costPrice")
+                ? ((Number) body.get("costPrice")).intValue() : null;
         Integer itemDiscountPercent  = body.containsKey("itemDiscountPercent")
                 ? ((Number) body.get("itemDiscountPercent")).intValue() : null;
         Boolean active               = body.containsKey("active")
@@ -161,7 +268,18 @@ public class MenuController {
                 ? (String) body.get("image") : null;
         Integer prepTimeMinutes      = body.containsKey("prepTimeMinutes")
                 ? ((Number) body.get("prepTimeMinutes")).intValue() : null;
-        MenuItem updated = menuService.updateItem(id, basePrice, itemDiscountPercent, active, nameBn, image, prepTimeMinutes);
+        Boolean isVeg                = body.containsKey("isVeg")
+                ? (Boolean) body.get("isVeg") : null;
+        MenuItem updated = menuService.updateItem(id, name, basePrice, costPrice, itemDiscountPercent, active, nameBn, image, prepTimeMinutes, isVeg);
         return ResponseEntity.ok(updated);
+    }
+
+    // ── Partner app — items with cost price ───────────────────────────────────
+    // Separate from GET /items (customer-facing) since cost price must never
+    // be exposed to the public menu endpoint.
+
+    @GetMapping("/items/partner")
+    public ResponseEntity<List<Map<String, Object>>> getItemsForPartner() {
+        return ResponseEntity.ok(menuService.getMenuForPartner());
     }
 }

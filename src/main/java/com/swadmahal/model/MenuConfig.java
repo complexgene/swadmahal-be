@@ -27,11 +27,26 @@ public class MenuConfig {
     @Column(name = "global_discount_percent", nullable = false)
     private Integer globalDiscountPercent = 30;
 
+    /**
+     * Global markup applied to every item's basePrice BEFORE the discount —
+     * effective price = basePrice * (1 + markup/100) * (1 - itemDiscount/100) * (1 - globalDiscount/100).
+     * Lets staff bump all menu prices at once (e.g. ingredient cost increase)
+     * without editing each item individually.
+     */
+    @Column(name = "global_markup_percent", nullable = false)
+    private Integer globalMarkupPercent = 0;
+
     /** 4-digit PIN used by the partner app on startup. */
     @Column(name = "partner_pin", nullable = false)
     private String partnerPin = "1234";
 
-    /** FCM token of the partner device — persisted so it survives backend restarts. */
+    /**
+     * @deprecated unused — replaced by the partner_fcm_tokens table, which
+     * supports multiple partner devices (owner + kitchen) instead of
+     * overwriting a single column on every new registration. Column kept
+     * (not dropped) since ddl-auto=update never removes columns anyway.
+     */
+    @Deprecated
     @Column(name = "partner_fcm_token", length = 512)
     private String partnerFcmToken;
 
@@ -50,6 +65,45 @@ public class MenuConfig {
     /** Google Drive folder/file URL where staff can download the latest partner APK. */
     @Column(name = "partner_apk_url", length = 512)
     private String partnerApkUrl;
+
+    /**
+     * Minimum customer app version that is allowed to run.
+     * Format: "major.minor.patch" (e.g. "1.0.2").
+     * If the running app's versionName is older than this, a force-update screen is shown.
+     */
+    @Column(name = "min_customer_version", nullable = false, columnDefinition = "VARCHAR(20) DEFAULT '1.0.0'")
+    private String minCustomerVersion = "1.0.0";
+
+    /** Direct APK download URL for the customer app (sideloaded, not Play Store). */
+    @Column(name = "customer_apk_url", length = 512)
+    private String customerApkUrl;
+
+    /** Whether the first-order discount promo is currently active. */
+    @Column(name = "first_order_discount_enabled", nullable = false)
+    private boolean firstOrderDiscountEnabled = true;
+
+    /** Percentage off a customer's first ONLINE (delivery) order, by mobile number. */
+    @Column(name = "first_order_discount_percent", nullable = false)
+    private Integer firstOrderDiscountPercent = 50;
+
+    /** Max rupees the first-order discount can knock off a single order. */
+    @Column(name = "first_order_discount_cap_rupees", nullable = false)
+    private Integer firstOrderDiscountCapRupees = 50;
+
+    /** Minimum cart value (pre-discount) required to qualify for the first-order discount. */
+    @Column(name = "first_order_discount_min_order_value", nullable = false)
+    private Integer firstOrderDiscountMinOrderValue = 250;
+
+    /**
+     * Scrolling announcement text shown on the customer app's home screen.
+     * Editable from the Partner app (Audit → Settings) without a redeploy.
+     */
+    @Column(name = "announcement_text", length = 512)
+    private String announcementText = "Any Problem? Call us - 9749083818";
+
+    /** Whether the announcement bar is currently shown on the customer app. */
+    @Column(name = "announcement_enabled", nullable = false)
+    private boolean announcementEnabled = true;
 
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)

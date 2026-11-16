@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Swadmahal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #fff8f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      color: #1a1a1a;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 20px;
+      padding: 36px 28px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      text-align: center;
+    }
+
+    .logo {
+      width: 80px;
+      height: 80px;
+      border-radius: 18px;
+      background: #e65c00;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 20px;
+      font-size: 36px;
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 800;
+      color: #e65c00;
+      margin-bottom: 6px;
+    }
+
+    .tagline {
+      font-size: 14px;
+      color: #888;
+      margin-bottom: 20px;
+      line-height: 1.5;
+    }
+
+    .bn {
+      font-family: 'Hind Siliguri', 'Noto Sans Bengali', -apple-system, sans-serif;
+      color: #999;
+    }
+
+    .cuisines {
+      font-size: 12px;
+      color: #999;
+      margin-bottom: 28px;
+      line-height: 1.6;
+    }
+
+    .cuisines .bn {
+      display: block;
+      font-size: 12px;
+    }
+
+    .links {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .link-btn {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: #fff3e8;
+      color: #1a1a1a;
+      text-decoration: none;
+      border-radius: 14px;
+      padding: 14px 16px;
+      text-align: left;
+      transition: background 0.15s;
+    }
+
+    .link-btn:active { background: #ffe6d1; }
+
+    .link-btn.primary {
+      background: #e65c00;
+      color: #fff;
+    }
+
+    .link-btn.primary:active { background: #c94f00; }
+
+    .link-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: rgba(230,92,0,0.1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      flex-shrink: 0;
+    }
+
+    .link-btn.primary .link-icon {
+      background: rgba(255,255,255,0.18);
+    }
+
+    .link-text {
+      flex: 1;
+    }
+
+    .link-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .link-sub {
+      font-size: 12px;
+      opacity: 0.75;
+      margin-top: 1px;
+    }
+
+    .link-btn.primary .link-sub {
+      color: rgba(255,255,255,0.85);
+    }
+
+    .footer {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #bbb;
+    }
+
+    .footer a {
+      color: #bbb;
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">🍽️</div>
+    <h1>Swadmahal</h1>
+    <p class="tagline">
+      Order food &amp; groceries, delivered home<br/>
+      <span class="bn">বাড়িতে বসে খাবার আর শপিং অর্ডার করুন</span>
+    </p>
+
+    <div class="cuisines">
+      Biryani · Chinese · Tandoor · Continental · Indian
+      <span class="bn">বিরিয়ানি · চাইনিজ · তন্দুর · কন্টিনেন্টাল · ইন্ডিয়ান</span>
+    </div>
+
+    <div class="links">
+      <a class="link-btn primary" href="/menu.html">
+        <div class="link-icon">📋</div>
+        <div class="link-text">
+          <div class="link-title">View Menu &amp; Order</div>
+          <div class="link-sub">Dine-in or delivery</div>
+        </div>
+      </a>
+      <a class="link-btn" href="/download">
+        <div class="link-icon">📲</div>
+        <div class="link-text">
+          <div class="link-title">Download the App</div>
+          <div class="link-sub">Android · for home delivery</div>
+        </div>
+      </a>
+      <a class="link-btn" href="https://wa.me/919749083818?text=Hi%2C%20I%27d%20like%20to%20place%20an%20order" target="_blank" rel="noopener">
+        <div class="link-icon">💬</div>
+        <div class="link-text">
+          <div class="link-title">Order via WhatsApp</div>
+          <div class="link-sub">No app needed</div>
+        </div>
+      </a>
+      <a class="link-btn" href="tel:+919749083818">
+        <div class="link-icon">📞</div>
+        <div class="link-text">
+          <div class="link-title">Call Us</div>
+          <div class="link-sub">97490 83818</div>
+        </div>
+      </a>
+    </div>
+
+    <div class="footer">© 2026 Swadmahal · <a href="/privacy-policy">Privacy Policy</a></div>
+  </div>
+</body>
+</html>

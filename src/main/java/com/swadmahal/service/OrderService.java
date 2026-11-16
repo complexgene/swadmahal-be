@@ -7,18 +7,22 @@ import com.swadmahal.model.Order;
 import com.swadmahal.model.OrderItem;
 import com.swadmahal.model.OrderStatus;
 import com.swadmahal.model.OrderType;
+import com.swadmahal.model.PromoCode;
 import com.swadmahal.repository.MenuItemRepository;
 import com.swadmahal.repository.OrderRepository;
+import com.swadmahal.repository.PromoCodeRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -32,6 +36,8 @@ public class OrderService {
     private final FcmService fcmService;
     private final MenuService menuService;
     private final MenuItemRepository menuItemRepo;
+    private final PromoCodeRepository promoCodeRepo;
+    private final RestTemplate restTemplate;
 
     @Value("${restaurant.name:Swadmahal}")
     private String defaultRestaurantName;
@@ -44,6 +50,9 @@ public class OrderService {
 
     @Value("${restaurant.pickup.longitude:88.02}")
     private Double defaultPickupLongitude;
+
+    @Value("${rider.backend.url}")
+    private String riderBackendUrl;
 
     @Transactional
     public String placeOrder(PlaceOrderRequest request) {
@@ -63,7 +72,9 @@ public class OrderService {
 
         if (isDineIn) {
             order.setTableNumber(request.getTableNumber());
-            order.setDeliveryAddress("Table " + request.getTableNumber());
+            order.setDeliveryAddress(request.getTableNumber() != null
+                    ? "Table " + request.getTableNumber()
+                    : "Counter / No table");
             order.setOrderStatus(OrderStatus.NEW);
         } else {
             order.setDeliveryFee(request.getDeliveryFee() != null ? request.getDeliveryFee() : 30.0);
@@ -91,28 +102,120 @@ public class OrderService {
             double unitPrice = dbPrice != null ? dbPrice.doubleValue() : req.getUnitPrice();
             item.setUnitPrice(unitPrice);
             item.setTotalPrice(unitPrice * req.getQuantity());
+
+            // Snapshot cost at order time — a later cost-price edit must not
+            // retroactively change profit on this order.
+            Integer costPrice = menuService.costPrice(req.getProductId());
+            if (costPrice != null) {
+                item.setUnitCost(costPrice.doubleValue());
+                item.setTotalCost(costPrice.doubleValue() * req.getQuantity());
+            }
             return item;
         }).collect(Collectors.toList());
 
         // Recalculate total from server-side prices (ignore client value)
         double serverTotal = items.stream().mapToDouble(OrderItem::getTotalPrice).sum();
-        order.setOrderAmount(serverTotal);
+
+        // Promo code discount — validated and applied server-side so it can't
+        // be spoofed by the client. ONLINE (delivery) orders only; a
+        // firstOrderOnly code additionally requires the mobile number to have
+        // no prior orders at all. "WALK-IN" (unset mobile, used for dine-in)
+        // never qualifies for a firstOrderOnly code since it isn't a real
+        // customer identity.
+        double promoSavings = 0.0;
+        if (!isDineIn && request.getPromoCode() != null && !request.getPromoCode().isBlank()) {
+            PromoCode appliedPromo = promoCodeRepo.findByCodeIgnoreCaseAndActiveTrue(request.getPromoCode().trim())
+                    .filter(promo -> serverTotal >= promo.getMinOrderValue())
+                    .filter(promo -> !promo.getFirstOrderOnly()
+                            || (order.getMobileNumber() != null
+                                && !order.getMobileNumber().equals("WALK-IN")
+                                && orderRepository.findByMobileNumberOrderByOrderDateDesc(order.getMobileNumber()).isEmpty()))
+                    .orElse(null);
+            if (appliedPromo != null) {
+                double uncapped = serverTotal * appliedPromo.getDiscountPercent() / 100.0;
+                promoSavings = Math.min(uncapped, appliedPromo.getCapRupees());
+                order.setPromoCode(appliedPromo.getCode());
+            }
+        }
+        order.setOrderAmount(serverTotal - promoSavings);
+        order.setSavings((request.getSavings() != null ? request.getSavings() : 0.0) + promoSavings);
 
         order.setInstructions(request.getInstructions());
         order.setItems(items);
+
+        if (!isDineIn) {
+            // Rider assignment shouldn't fire the instant the order is placed — the
+            // kitchen hasn't even started. Delay the broadcast to riders until 30%
+            // of the total prep time has elapsed, so the rider arrives closer to
+            // when the food is actually ready instead of waiting around.
+            int prepMinutes = computePrepTime(order);
+            long delaySeconds = Math.round(prepMinutes * 60 * 0.30);
+            order.setRiderBroadcastAt(LocalDateTime.now().plusSeconds(delaySeconds));
+        }
+
         orderRepository.save(order);
 
         log.info("Order placed: {} for mobile: {}", orderId, request.getMobileNumber());
 
         // Push notification to partner app
+        String arrivalTime = order.getOrderDate()
+                .atZone(java.time.ZoneId.of("UTC"))
+                .withZoneSameInstant(java.time.ZoneId.of("Asia/Kolkata"))
+                .format(java.time.format.DateTimeFormatter.ofPattern("h:mm a"));
         String notifTitle = isDineIn
                 ? "🍽️ New Table Order — Table " + request.getTableNumber()
                 : "📦 New Order — " + request.getCustomerName();
-        String notifBody = items.size() + " item(s) · ₹" + (int) serverTotal
+        String notifBody = items.size() + " item(s) · ₹" + (int) serverTotal + " · " + arrivalTime
                 + (isDineIn ? " · Table " + request.getTableNumber() : " · " + request.getMobileNumber());
         fcmService.sendToPartner(notifTitle, notifBody);
 
+        // Rider broadcast is delayed — see riderBroadcastAt above — and fired
+        // later by RiderAssignmentScheduler, not here.
+
         return orderId;
+    }
+
+    /**
+     * Finds PENDING orders whose delayed rider-broadcast time has arrived and
+     * hands each to swadmahal-rider. Called by RiderAssignmentScheduler.
+     */
+    @Transactional
+    public void processDueRiderBroadcasts() {
+        List<Order> due = orderRepository.findDueForRiderBroadcast(LocalDateTime.now());
+        for (Order order : due) {
+            broadcastToRiders(order);
+            orderRepository.markRiderBroadcastSent(order.getId());
+        }
+    }
+
+    /**
+     * Hands the order to swadmahal-rider, which broadcasts it to every available
+     * rider within radius — first to accept wins. Non-fatal on failure: the order
+     * still exists and can be picked up by a later manual retry or by staff.
+     */
+    private void broadcastToRiders(Order order) {
+        try {
+            // Plain HashMap, not Map.of/Map.entry — several of these fields can be
+            // null for an ONLINE order and both of those factories throw NPE on a
+            // null value.
+            Map<String, Object> body = new java.util.HashMap<>();
+            body.put("swadmahalOrderId", order.getOrderId());
+            body.put("restaurantName", order.getRestaurantName());
+            body.put("restaurantAddress", order.getRestaurantAddress());
+            body.put("pickupLatitude", order.getPickupLatitude());
+            body.put("pickupLongitude", order.getPickupLongitude());
+            body.put("customerName", order.getCustomerName());
+            body.put("customerPhone", order.getMobileNumber());
+            body.put("deliveryAddress", order.getDeliveryAddress());
+            body.put("deliveryLatitude", order.getDeliveryLatitude());
+            body.put("deliveryLongitude", order.getDeliveryLongitude());
+            body.put("orderAmount", order.getOrderAmount());
+            body.put("deliveryFee", order.getDeliveryFee());
+            restTemplate.postForObject(riderBackendUrl + "/api/internal/orders/assign", body, Map.class);
+            log.info("[Riders] Broadcast requested for order {}", order.getOrderId());
+        } catch (Exception e) {
+            log.warn("[Riders] Broadcast failed for order {}: {}", order.getOrderId(), e.getMessage());
+        }
     }
 
     public List<OrderResponse> getOrdersByMobile(String mobileNumber) {
@@ -125,7 +228,7 @@ public class OrderService {
     public OrderResponse getOrder(String orderId) {
         Order order = orderRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
-        return OrderResponse.from(order);
+        return OrderResponse.from(order, computePrepTime(order));
     }
 
     @Transactional
@@ -178,6 +281,15 @@ public class OrderService {
                 .collect(Collectors.toList());
     }
 
+    public List<OrderResponse> getCancelledOrdersByDate(LocalDate date) {
+        return orderRepository.findByDate(date)
+                .stream()
+                .filter(o -> o.getOrderStatus() == OrderStatus.CANCELLED)
+                .sorted((a, b) -> b.getOrderDate().compareTo(a.getOrderDate()))
+                .map(o -> OrderResponse.from(o, 0))
+                .collect(Collectors.toList());
+    }
+
     /** Sums (prepTimeMinutes * quantity) for all items in the order. Defaults to 10 min per item if not found. */
     private int computePrepTime(Order order) {
         if (order.getItems() == null) return 0;
@@ -194,6 +306,45 @@ public class OrderService {
         int rows = orderRepository.updateStatusDirect(orderId, status.name(), riderId, riderName, riderPhone, LocalDateTime.now());
         if (rows == 0) throw new IllegalArgumentException("Order not found: " + orderId);
         log.info("Order {} status updated to {}", orderId, status);
+
+        // Order was just accepted/rejected — it's no longer NEW/PENDING, so the
+        // alert ringing on every OTHER partner device (whichever staff member
+        // didn't act on it) needs to stop immediately, not just on that device.
+        if (status == OrderStatus.PREPARING || status == OrderStatus.ASSIGNED || status == OrderStatus.CANCELLED) {
+            fcmService.silenceAll();
+        }
+    }
+
+    private static final long CANCEL_WINDOW_SECONDS = 60;
+
+    /**
+     * Customer-initiated cancellation — allowed only within 60 seconds of
+     * placing the order, regardless of what the kitchen/rider has done in
+     * that window (explicitly: even if already PREPARING/ASSIGNED, the
+     * customer can still cancel if still inside the 60s). Notifies the
+     * partner app the same way other status changes do, so staff see the
+     * order shouldn't be made/sent.
+     */
+    @Transactional
+    public void cancelOrder(String orderId) {
+        Order order = orderRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+
+        if (order.getOrderStatus() == OrderStatus.CANCELLED) {
+            throw new IllegalStateException("Order already cancelled");
+        }
+        if (order.getOrderStatus() == OrderStatus.DELIVERED || order.getOrderStatus() == OrderStatus.SERVED) {
+            throw new IllegalStateException("Order already completed — cannot cancel");
+        }
+
+        long secondsSincePlaced = java.time.Duration.between(order.getOrderDate(), LocalDateTime.now()).getSeconds();
+        if (secondsSincePlaced > CANCEL_WINDOW_SECONDS) {
+            throw new IllegalStateException("Cancellation window has passed");
+        }
+
+        updateStatus(orderId, OrderStatus.CANCELLED, null, null, null);
+        fcmService.sendToPartner("❌ Order cancelled", "Customer cancelled order " + orderId + " — do not prepare/send.");
+        log.info("Order {} cancelled by customer within cancel window", orderId);
     }
 
     @Transactional

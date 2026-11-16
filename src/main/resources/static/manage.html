@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <title>SB Cafe — Manage</title>
+  <title>Swadmahal — Manage</title>
   <link rel="manifest" href="/v1/manage-manifest.json" />
   <meta name="theme-color" content="#e65c00" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -82,12 +82,277 @@
       position: fixed;
       top: var(--header-h);
       left: 0; right: 0; bottom: 0;
-      overflow-y: auto;
+      overflow: hidden;
       background: #f4f4f4;
       z-index: 50;
-      padding: 12px;
     }
-    #bills-view.show { display: block; }
+    #bills-view.show { display: flex; flex-direction: column; }
+
+    /* ── Bills inner sub-tabs: New Order | History ── */
+    #bills-subtabs {
+      display: flex;
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .bills-subtab {
+      flex: 1;
+      padding: 10px 8px;
+      text-align: center;
+      font-size: .82rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      cursor: pointer;
+    }
+    .bills-subtab.active { color: var(--brand); border-bottom-color: var(--brand); }
+
+    #bills-history-view { flex: 1; overflow-y: auto; padding: 12px; display: none; }
+    #bills-history-view.show { display: block; }
+
+    /* ── New Order (staff billing entry) ── */
+    #bill-order-view { flex: 1; overflow: hidden; display: none; position: relative; }
+    #bill-order-view.show { display: flex; }
+
+    #bo-category-bar {
+      width: 120px;
+      height: 100%;
+      overflow-y: auto;
+      overscroll-behavior: none;
+      background: #fff;
+      border-right: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .bo-cat-btn {
+      display: block;
+      width: 100%;
+      padding: 12px 6px;
+      border: none;
+      background: none;
+      border-bottom: 1px solid #f2f2f2;
+      font-size: .76rem;
+      font-weight: 600;
+      color: var(--text);
+      text-align: center;
+      cursor: pointer;
+      line-height: 1.3;
+    }
+    .bo-cat-btn.active { background: var(--brand); color: #fff; font-weight: 700; }
+
+    #bo-items-panel { flex: 1; overflow-y: auto; padding: 4px 10px 100px; }
+    .bo-search-bar {
+      position: sticky; top: 0; z-index: 2;
+      background: #f4f4f4;
+      padding: 8px 2px;
+      display: flex; gap: 8px;
+    }
+    .bo-search-bar input {
+      flex: 1;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: .85rem;
+      outline: none;
+      background: #fff;
+    }
+    .bo-search-bar input:focus { border-color: var(--brand); }
+    .bo-section-title {
+      font-size: .72rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .4px;
+      margin: 12px 2px 4px;
+    }
+    .bo-item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+    .bo-item-row.oos { opacity: .45; }
+    .bo-item-name { font-size: .86rem; font-weight: 600; color: var(--text); flex: 1; min-width: 0; }
+    .bo-item-price { font-size: .78rem; color: var(--muted); font-weight: 600; flex-shrink: 0; margin-right: 4px; }
+    .bo-add-btn {
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      border-radius: 7px;
+      padding: 6px 14px;
+      font-size: .8rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .bo-qty-ctrl {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--brand);
+      border-radius: 7px;
+      padding: 3px 4px;
+      flex-shrink: 0;
+    }
+    .bo-qty-ctrl button {
+      width: 24px; height: 24px;
+      border: none; border-radius: 5px;
+      background: rgba(255,255,255,.25);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .bo-qty-ctrl span { color: #fff; font-weight: 700; font-size: .85rem; min-width: 16px; text-align: center; }
+
+    /* ── Floating cart bar ── */
+    #bo-cart-bar {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      background: #fff;
+      border-top: 1.5px solid var(--border);
+      box-shadow: 0 -2px 10px rgba(0,0,0,.08);
+      padding: 10px 12px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      z-index: 5;
+    }
+    #bo-cart-bar.show { display: flex; }
+    #bo-cart-info { flex: 1; font-size: .8rem; color: var(--muted); }
+    #bo-cart-info b { color: var(--text); font-size: .95rem; }
+    #bo-review-btn {
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 20px;
+      font-size: .88rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* ── Review / checkout sheet ── */
+    #bo-review-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.4);
+      z-index: 70;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    #bo-review-overlay.open { display: flex; }
+    #bo-review-sheet {
+      background: #fff;
+      width: 100%;
+      max-width: 480px;
+      max-height: 85vh;
+      border-radius: 18px 18px 0 0;
+      padding: 18px;
+      overflow-y: auto;
+    }
+    #bo-review-sheet h3 { font-size: 1.05rem; margin-bottom: 12px; }
+    .bo-review-row {
+      display: flex; justify-content: space-between;
+      font-size: .86rem; padding: 5px 0;
+    }
+    .bo-review-row .bo-rm {
+      color: #c62828; font-size: .78rem; margin-left: 8px; cursor: pointer;
+    }
+    .bo-review-total {
+      display: flex; justify-content: space-between;
+      font-size: 1rem; font-weight: 800;
+      border-top: 1.5px solid var(--border);
+      margin-top: 8px; padding-top: 8px;
+    }
+    #bo-review-sheet .bo-field {
+      margin-top: 14px;
+    }
+    #bo-review-sheet .bo-field label {
+      display: block; font-size: .75rem; font-weight: 700; color: var(--muted); margin-bottom: 4px;
+    }
+    #bo-review-sheet input[type=text], #bo-review-sheet input[type=tel], #bo-review-sheet select, #bo-review-sheet textarea {
+      width: 100%;
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: .88rem;
+      font-family: inherit;
+      outline: none;
+    }
+    #bo-review-sheet input:focus, #bo-review-sheet select:focus, #bo-review-sheet textarea:focus { border-color: var(--brand); }
+    .bo-review-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    #bo-kot-btn, #bo-place-btn {
+      flex: 1;
+      padding: 14px 8px;
+      border: none;
+      border-radius: 12px;
+      font-size: .95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #bo-kot-btn { background: #1a1a1a; color: #fff; }
+    #bo-place-btn { background: var(--brand); color: #fff; }
+    #bo-place-btn:disabled { background: #ccc; cursor: default; }
+
+    /* ── Table picker modal (mirrors menu.html) ── */
+    #table-picker-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,.5);
+      z-index: 1000;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    #table-picker-overlay.open { display: flex; }
+    #table-picker-sheet {
+      background: #fff;
+      border-radius: 20px 20px 0 0;
+      width: 100%; max-width: 480px;
+      padding: 20px 18px 36px;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+    #table-picker-sheet h3 { font-size: 1rem; font-weight: 700; margin-bottom: 4px; }
+    #table-picker-sheet p { font-size: .82rem; color: var(--muted); margin-bottom: 16px; }
+    .table-num-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .table-num-btn {
+      aspect-ratio: 1;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      font-size: .95rem;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .table-num-btn.selected { border-color: var(--brand); background: var(--brand); color: #fff; }
+    #table-picker-confirm {
+      width: 100%;
+      padding: 13px;
+      background: var(--brand);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: .95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #table-picker-confirm:disabled { background: #ccc; cursor: not-allowed; }
 
     .bills-date-bar {
       display: flex;
@@ -226,7 +491,8 @@
     #fb-sheet h3 { font-size: 1.05rem; font-weight: 800; margin-bottom: 4px; }
     .fb-sub { font-size: .8rem; color: #777; margin-bottom: 16px; }
     .fb-section { margin-bottom: 16px; }
-    .fb-label { font-size: .82rem; font-weight: 700; color: #333; margin-bottom: 6px; }
+    .fb-label { font-size: .82rem; font-weight: 700; color: #333; margin-bottom: 2px; }
+    .fb-label-bn { font-size: .74rem; font-weight: 500; color: #888; margin-bottom: 6px; }
     .fb-stars { display: flex; gap: 6px; }
     .fb-star {
       font-size: 1.6rem;
@@ -480,7 +746,7 @@
 
 <header>
   <div class="header-row">
-    <h1>SB Cafe — Manage</h1>
+    <h1>Swadmahal — Manage</h1>
   </div>
   <div class="header-tabs">
     <button class="header-tab active" id="tab-orders" onclick="switchTab('orders')">📋 Running Orders</button>
@@ -506,18 +772,76 @@
 
 <!-- ── Bills view ── -->
 <div id="bills-view">
-  <div class="bills-date-bar">
-    <input type="date" id="bills-date" />
-    <button onclick="loadBills()">Load</button>
-    <button id="bt-connect-btn" onclick="_btConnect()" title="Connect Bluetooth Printer" style="background:#1a1a1a;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:.82rem;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:5px;">
-      <span class="bt-status-dot">⚪</span> Printer
-    </button>
+  <div id="bills-subtabs">
+    <button class="bills-subtab active" id="bsubtab-neworder" onclick="switchBillsSubtab('neworder')">🧾 New Order</button>
+    <button class="bills-subtab" id="bsubtab-history" onclick="switchBillsSubtab('history')">📜 History</button>
   </div>
-  <div class="bills-summary" id="bills-summary"></div>
-  <div id="bills-list"></div>
-  <div id="bills-empty">
-    <div style="font-size:2.5rem;margin-bottom:10px">🧾</div>
-    <div>No served orders for this date</div>
+
+  <!-- New Order: minimalist staff order entry — category list + item list, no images -->
+  <div id="bill-order-view" class="show">
+    <div id="bo-category-bar"></div>
+    <div id="bo-items-panel">
+      <div class="bo-search-bar">
+        <input type="text" id="bo-search" placeholder="Search items…" />
+        <button onclick="_btConnect()" title="Connect Bluetooth Printer" style="background:#1a1a1a;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:.82rem;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:5px;flex-shrink:0;">
+          <span class="bt-status-dot">⚪</span>
+        </button>
+      </div>
+      <div id="bo-items-list"></div>
+    </div>
+    <div id="bo-cart-bar">
+      <div id="bo-cart-info"><b id="bo-cart-count">0</b> items · ₹<span id="bo-cart-total">0</span></div>
+      <button id="bo-review-btn" onclick="openBoReview()">Review Order →</button>
+    </div>
+  </div>
+
+  <!-- Review / checkout sheet -->
+  <div id="bo-review-overlay" onclick="closeBoReview()">
+    <div id="bo-review-sheet" onclick="event.stopPropagation()">
+      <h3>Review Order</h3>
+      <div id="bo-review-items"></div>
+      <div class="bo-review-total"><span>Total</span><span>₹<span id="bo-review-total-amt">0</span></span></div>
+
+      <!-- Hidden fields kept so placeBoOrder() has somewhere to read optional
+           info from if ever re-added to the UI; not shown per staff request
+           for a minimal review screen. -->
+      <input type="text" id="bo-cust-name" style="display:none" />
+      <input type="tel" id="bo-cust-phone" style="display:none" />
+      <select id="bo-pay-mode" style="display:none"><option value="CASH" selected>Cash</option></select>
+      <textarea id="bo-instructions" style="display:none"></textarea>
+
+      <div class="bo-review-actions">
+        <button id="bo-kot-btn" onclick="printBoKot()">🖨️ Print KOT</button>
+        <button id="bo-place-btn" onclick="placeBoOrder()">Place Order</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- History: original read-only billing view -->
+  <div id="bills-history-view">
+    <div class="bills-date-bar">
+      <input type="date" id="bills-date" />
+      <button onclick="loadBills()">Load</button>
+      <button id="bt-connect-btn" onclick="_btConnect()" title="Connect Bluetooth Printer" style="background:#1a1a1a;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-size:.82rem;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:5px;">
+        <span class="bt-status-dot">⚪</span> Printer
+      </button>
+    </div>
+    <div class="bills-summary" id="bills-summary"></div>
+    <div id="bills-list"></div>
+    <div id="bills-empty">
+      <div style="font-size:2.5rem;margin-bottom:10px">🧾</div>
+      <div>No served orders for this date</div>
+    </div>
+  </div>
+</div>
+
+<!-- Table picker (New Order) -->
+<div id="table-picker-overlay" onclick="closeTablePicker()">
+  <div id="table-picker-sheet" onclick="event.stopPropagation()">
+    <h3>Select Table</h3>
+    <p>Which table is this order for?</p>
+    <div class="table-num-grid" id="table-num-grid"></div>
+    <button id="table-picker-confirm" disabled onclick="confirmTablePick()">Confirm Table</button>
   </div>
 </div>
 
@@ -526,35 +850,41 @@
 <div id="fb-overlay" onclick="closeFeedback()">
   <div id="fb-sheet" onclick="event.stopPropagation()">
     <h3>⭐ Customer Feedback</h3>
+    <div class="fb-label-bn" style="margin-bottom:2px;">গ্রাহকের মতামত</div>
     <div class="fb-sub" id="fb-sub"></div>
 
     <!-- Mobile (optional) -->
     <div class="fb-section">
       <div class="fb-label">📱 Customer Mobile (optional)</div>
+      <div class="fb-label-bn">গ্রাহকের মোবাইল নম্বর (ঐচ্ছিক)</div>
       <input id="fb-mobile" class="fb-input" type="tel" placeholder="e.g. 9876543210" maxlength="10" inputmode="numeric">
     </div>
 
     <!-- Per-item ratings -->
     <div class="fb-section" id="fb-items-section">
       <div class="fb-label">🍽️ Rate each dish</div>
+      <div class="fb-label-bn">প্রতিটি পদ সম্পর্কে মতামত দিন</div>
       <div id="fb-items"></div>
     </div>
 
     <!-- Service rating -->
     <div class="fb-section">
       <div class="fb-label">🙋 Rate our service</div>
+      <div class="fb-label-bn">আমাদের পরিষেবা কেমন লাগলো</div>
       <div class="fb-stars" id="fb-stars-service"></div>
     </div>
 
     <!-- Atmosphere rating -->
     <div class="fb-section">
       <div class="fb-label">🏮 Rate our atmosphere</div>
+      <div class="fb-label-bn">পরিবেশ কেমন লাগলো</div>
       <div class="fb-stars" id="fb-stars-atmosphere"></div>
     </div>
 
     <!-- Comment -->
     <div class="fb-section">
       <div class="fb-label">💬 Any comments? (optional)</div>
+      <div class="fb-label-bn">কোনো মন্তব্য থাকলে লিখুন (ঐচ্ছিক)</div>
       <textarea id="fb-comment" class="fb-input" rows="2" placeholder="Tell us more…" style="resize:none"></textarea>
     </div>
 
@@ -584,6 +914,331 @@
 
   const STATUS_RANK_O  = { NEW: 1, PREPARING: 2, READY: 3, SERVED: 4, DELIVERED: 5, CANCELLED: 0 };
   const STATUS_LABEL_O = { NEW: 'New', PREPARING: 'Preparing', READY: '✅ Ready!', SERVED: 'Served', CANCELLED: 'Cancelled' };
+
+  // ── New Order (staff billing entry) ─────────────────────────────────────────────
+  // Minimalist order entry so staff can rapid-fire enter verbal orders: no
+  // images/descriptions, just name + price + Add, grouped by category with a
+  // left sidebar — same visual language as menu.html but denser.
+  const CAT_ORDER_BO = [
+    'Biryani', 'Starters', 'Main Course', 'Combos', 'Momos', 'Rolls', 'Snacks',
+    'Breakfast/Snacks', 'Rice and Chowmein', 'Pizza and Pasta', 'Burgers',
+    'Breads', 'Soups', 'Thali and Mini Meals', 'Beverages',
+    'Salads', 'Raita And Sides', 'Ice Creams', 'Sweets',
+  ];
+  let _boMenu = [];
+  let _boMenuLoaded = false;
+  let _boOosSet = new Set();
+  let _boCart = {}; // id -> { item, qty }
+  let _boActiveCat = 'All';
+  let _boTableNum = null;
+
+  async function loadBoMenu() {
+    try {
+      const r = await fetch('/v1/menu/items');
+      if (!r.ok) return;
+      const data = await r.json();
+      _boMenu = data.filter(i => i.active !== false).map(i => ({
+        id: String(i.id), name: i.name, category: i.category || 'Other', price: i.price,
+      }));
+      _boOosSet = new Set(data.filter(i => i.outOfStock).map(i => String(i.id)));
+      _boMenuLoaded = true;
+      buildBoCategoryBar();
+      renderBoItems();
+    } catch (e) { console.error('loadBoMenu error', e); }
+  }
+
+  function buildBoCategoryBar() {
+    const available = new Set(_boMenu.map(i => i.category));
+    const ordered = CAT_ORDER_BO.filter(c => available.has(c));
+    const rest = [...available].filter(c => !CAT_ORDER_BO.includes(c));
+    const cats = ['All', ...ordered, ...rest];
+    const bar = document.getElementById('bo-category-bar');
+    bar.innerHTML = '';
+    cats.forEach(cat => {
+      const btn = document.createElement('button');
+      btn.className = 'bo-cat-btn' + (cat === _boActiveCat ? ' active' : '');
+      btn.textContent = cat;
+      btn.onclick = () => {
+        _boActiveCat = cat;
+        bar.querySelectorAll('.bo-cat-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderBoItems();
+        document.getElementById('bo-items-panel').scrollTop = 0;
+      };
+      bar.appendChild(btn);
+    });
+  }
+
+  document.getElementById('bo-search').addEventListener('input', renderBoItems);
+
+  function renderBoItems() {
+    const q = document.getElementById('bo-search').value.toLowerCase().trim();
+    let items = _boMenu;
+    if (_boActiveCat !== 'All') items = items.filter(i => i.category === _boActiveCat);
+    if (q) items = items.filter(i => i.name.toLowerCase().includes(q));
+
+    const list = document.getElementById('bo-items-list');
+    list.innerHTML = '';
+
+    if (items.length === 0) {
+      list.innerHTML = '<div style="text-align:center;color:var(--muted);padding:30px 0;font-size:.85rem">No items found</div>';
+      return;
+    }
+
+    // Group by category (only shown when "All" so headers don't repeat needlessly)
+    if (_boActiveCat === 'All') {
+      const groups = {};
+      items.forEach(i => { (groups[i.category] = groups[i.category] || []).push(i); });
+      const orderedCats = [...CAT_ORDER_BO.filter(c => groups[c]), ...Object.keys(groups).filter(c => !CAT_ORDER_BO.includes(c))];
+      orderedCats.forEach(cat => {
+        const h = document.createElement('div');
+        h.className = 'bo-section-title';
+        h.textContent = cat;
+        list.appendChild(h);
+        groups[cat].forEach(item => list.appendChild(buildBoItemRow(item)));
+      });
+    } else {
+      items.forEach(item => list.appendChild(buildBoItemRow(item)));
+    }
+  }
+
+  function buildBoItemRow(item) {
+    const oos = _boOosSet.has(item.id);
+    const row = document.createElement('div');
+    row.className = 'bo-item-row' + (oos ? ' oos' : '');
+    row.id = `bo-row-${item.id}`;
+
+    const name = document.createElement('div');
+    name.className = 'bo-item-name';
+    name.textContent = item.name;
+    row.appendChild(name);
+
+    const price = document.createElement('div');
+    price.className = 'bo-item-price';
+    price.textContent = `₹${item.price}`;
+    row.appendChild(price);
+
+    const ctrl = document.createElement('div');
+    ctrl.id = `bo-ctrl-${item.id}`;
+    if (!oos) ctrl.appendChild(_boCart[item.id] ? buildBoQtyCtrl(item) : buildBoAddBtn(item));
+    row.appendChild(ctrl);
+
+    return row;
+  }
+
+  function buildBoAddBtn(item) {
+    const btn = document.createElement('button');
+    btn.className = 'bo-add-btn';
+    btn.textContent = 'Add';
+    btn.onclick = () => { _boCart[item.id] = { item, qty: 1 }; refreshBoRow(item.id); updateBoCartBar(); };
+    return btn;
+  }
+
+  function buildBoQtyCtrl(item) {
+    const wrap = document.createElement('div');
+    wrap.className = 'bo-qty-ctrl';
+    const qty = _boCart[item.id]?.qty || 0;
+
+    const minus = document.createElement('button');
+    minus.textContent = '−';
+    minus.onclick = () => { boChangeQty(item.id, -1); };
+
+    const span = document.createElement('span');
+    span.textContent = qty;
+
+    const plus = document.createElement('button');
+    plus.textContent = '+';
+    plus.onclick = () => { boChangeQty(item.id, 1); };
+
+    wrap.appendChild(minus);
+    wrap.appendChild(span);
+    wrap.appendChild(plus);
+    return wrap;
+  }
+
+  function boChangeQty(id, delta) {
+    if (!_boCart[id]) return;
+    _boCart[id].qty += delta;
+    if (_boCart[id].qty <= 0) delete _boCart[id];
+    refreshBoRow(id);
+    updateBoCartBar();
+  }
+
+  function refreshBoRow(id) {
+    const ctrl = document.getElementById(`bo-ctrl-${id}`);
+    if (!ctrl) return;
+    const item = _boMenu.find(i => i.id === id);
+    ctrl.innerHTML = '';
+    ctrl.appendChild(_boCart[id] ? buildBoQtyCtrl(item) : buildBoAddBtn(item));
+  }
+
+  function boCartCount() { return Object.values(_boCart).reduce((s, c) => s + c.qty, 0); }
+  function boCartTotal() { return Object.values(_boCart).reduce((s, c) => s + c.item.price * c.qty, 0); }
+
+  function updateBoCartBar() {
+    const bar = document.getElementById('bo-cart-bar');
+    const count = boCartCount();
+    bar.classList.toggle('show', count > 0);
+    document.getElementById('bo-cart-count').textContent = count;
+    document.getElementById('bo-cart-total').textContent = boCartTotal();
+  }
+
+  // ── Review sheet ─────────────────────────────────────────────────────────────
+  function openBoReview() {
+    if (boCartCount() === 0) return;
+    const list = document.getElementById('bo-review-items');
+    list.innerHTML = Object.values(_boCart).map(({ item, qty }) => `
+      <div class="bo-review-row">
+        <span>${item.name} × ${qty}</span>
+        <span>₹${item.price * qty} <span class="bo-rm" onclick="boRemoveFromReview('${item.id}')">✕</span></span>
+      </div>
+    `).join('');
+    document.getElementById('bo-review-total-amt').textContent = boCartTotal();
+    document.getElementById('bo-review-overlay').classList.add('open');
+  }
+
+  function boRemoveFromReview(id) {
+    delete _boCart[id];
+    refreshBoRow(id);
+    updateBoCartBar();
+    if (boCartCount() === 0) { closeBoReview(); return; }
+    openBoReview(); // re-render review list
+  }
+
+  function closeBoReview() {
+    document.getElementById('bo-review-overlay').classList.remove('open');
+  }
+
+  // Lets staff print the kitchen ticket straight from the cart, before the
+  // order is actually placed — so the kitchen can start cooking immediately
+  // while billing/payment happens separately. Builds the same ESC/POS ticket
+  // _buildKotEscPos already produces for real orders, from the cart instead.
+  async function printBoKot() {
+    if (boCartCount() === 0) return;
+
+    const fakeOrder = {
+      orderId: 'NEW',
+      tableNumber: _boTableNum || null, // prints "Walk-in" if no table picked yet — KOT doesn't need one
+      orderDate: null,
+      instructions: document.getElementById('bo-instructions').value.trim() || null,
+      items: Object.values(_boCart).map(({ item, qty }) => ({
+        productName: item.name,
+        quantity: qty,
+      })),
+    };
+
+    const btn = document.getElementById('bo-kot-btn');
+    btn.disabled = true;
+    try {
+      await _btPrint(fakeOrder, _buildKotEscPos);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function placeBoOrder() {
+    if (boCartCount() === 0) return;
+
+    const btn = document.getElementById('bo-place-btn');
+    const name  = document.getElementById('bo-cust-name').value.trim() || (_boTableNum ? 'Table Guest' : 'Walk-in Guest');
+    const phoneRaw = document.getElementById('bo-cust-phone').value.trim();
+    const phone = /^\d{10}$/.test(phoneRaw) ? phoneRaw : null;
+    const payMode = document.getElementById('bo-pay-mode').value;
+    const instructions = document.getElementById('bo-instructions').value.trim() || null;
+
+    btn.disabled = true;
+    btn.textContent = 'Placing order…';
+
+    const payload = {
+      orderType: 'DINE_IN',
+      tableNumber: _boTableNum,
+      customerName: name,
+      mobileNumber: phone,
+      paymentMethod: payMode,
+      totalAmount: boCartTotal(),
+      instructions,
+      items: Object.values(_boCart).map(({ item, qty }) => ({
+        productId: item.id,
+        productName: item.name,
+        quantity: qty,
+        unitPrice: item.price,
+        totalPrice: item.price * qty,
+        deliveryType: 'TABLE',
+      })),
+    };
+
+    try {
+      const res = await fetch(ORDER_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      // Reset and bounce back to Running Orders so staff sees it land
+      _boCart = {};
+      updateBoCartBar();
+      renderBoItems();
+      document.getElementById('bo-cust-name').value = '';
+      document.getElementById('bo-cust-phone').value = '';
+      document.getElementById('bo-instructions').value = '';
+      closeBoReview();
+      switchTab('orders');
+    } catch (e) {
+      alert('Could not place order. Please try again.');
+      console.error('placeBoOrder error:', e);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Place Order';
+    }
+  }
+
+  // ── Table picker (shared modal, used by New Order) ────────────────────────────
+  const MAX_TABLES_BO = 20;
+  let _pickedTableBo = null;
+  let _afterTablePickBo = null;
+
+  function openTablePickerForBo(callback) {
+    _pickedTableBo = _boTableNum || null;
+    _afterTablePickBo = callback || null;
+    const grid = document.getElementById('table-num-grid');
+    grid.innerHTML = '';
+    for (let t = 1; t <= MAX_TABLES_BO; t++) {
+      const b = document.createElement('button');
+      b.className = 'table-num-btn' + (t === _pickedTableBo ? ' selected' : '');
+      b.textContent = t;
+      b.onclick = () => {
+        _pickedTableBo = t;
+        grid.querySelectorAll('.table-num-btn').forEach(x => x.classList.remove('selected'));
+        b.classList.add('selected');
+        document.getElementById('table-picker-confirm').disabled = false;
+      };
+      grid.appendChild(b);
+    }
+    document.getElementById('table-picker-confirm').disabled = !_pickedTableBo;
+    document.getElementById('table-picker-overlay').classList.add('open');
+  }
+
+  function closeTablePicker() {
+    document.getElementById('table-picker-overlay').classList.remove('open');
+  }
+
+  function confirmTablePick() {
+    if (!_pickedTableBo) return;
+    _boTableNum = _pickedTableBo;
+    closeTablePicker();
+    if (_afterTablePickBo) { _afterTablePickBo(); _afterTablePickBo = null; }
+  }
+
+  window.switchBillsSubtab    = switchBillsSubtab;
+  window.openBoReview         = openBoReview;
+  window.closeBoReview        = closeBoReview;
+  window.boRemoveFromReview   = boRemoveFromReview;
+  window.printBoKot           = printBoKot;
+  window.placeBoOrder         = placeBoOrder;
+  window.openTablePickerForBo = openTablePickerForBo;
+  window.closeTablePicker     = closeTablePicker;
+  window.confirmTablePick     = confirmTablePick;
 
   // ── Whoosh sound (Web Audio API — no file needed) ─────────────────────────────
   let _audioCtx = null;
@@ -658,7 +1313,21 @@
       if (_ordersViewInterval) { clearInterval(_ordersViewInterval); _ordersViewInterval = null; }
     }
 
-    if (billsActive) loadBills();
+    if (billsActive) switchBillsSubtab(_billsSubtab || 'neworder');
+  }
+
+  // ── Bills sub-tabs: New Order | History ───────────────────────────────────────
+  let _billsSubtab = 'neworder';
+  function switchBillsSubtab(sub) {
+    _billsSubtab = sub;
+    const neworderActive = sub === 'neworder';
+    const historyActive  = sub === 'history';
+    document.getElementById('bsubtab-neworder').classList.toggle('active', neworderActive);
+    document.getElementById('bsubtab-history').classList.toggle('active', historyActive);
+    document.getElementById('bill-order-view').classList.toggle('show', neworderActive);
+    document.getElementById('bills-history-view').classList.toggle('show', historyActive);
+    if (neworderActive && !_boMenuLoaded) loadBoMenu();
+    if (historyActive) loadBills();
   }
 
   // ── Orders sub-tabs ───────────────────────────────────────────────────────────
@@ -835,7 +1504,7 @@
       container.innerHTML = `<div style="font-size:.78rem;color:#777;padding:4px 0 8px">${orders.length} served today</div>` +
         orders.map(order => {
           const timeStr = order.orderDate ? (() => {
-            try { return new Date(order.orderDate.replace(' ','T')+'Z').toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}); }
+            try { return new Date(order.orderDate.replace(' ','T')+'Z').toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true}); }
             catch(_) { return ''; }
           })() : '';
           const tableLabel = order.tableNumber ? `Table ${order.tableNumber}` : 'Walk-in';
@@ -905,7 +1574,10 @@
         ${items}
         <div class="omodal-total"><span>Total</span><span>₹${Math.round(o.orderAmount)}</span></div>
         ${o.instructions ? `<div style="margin-top:8px;padding:8px 10px;background:#fff8e1;border-left:3px solid #e65c00;border-radius:6px;font-size:.82rem;color:#555;">📝 <strong>Instructions:</strong> ${o.instructions}</div>` : ''}
-        ${o.orderStatus === 'READY' ? `<button onclick="markOrderServed('${o.orderId}')" style="width:100%;margin-top:10px;padding:12px;background:#2e7d32;color:#fff;border:none;border-radius:10px;font-size:.95rem;font-weight:700;cursor:pointer;letter-spacing:.3px;">🍽️ Mark Order Served</button>` : ''}
+        <div style="display:flex;gap:8px;margin-top:10px;">
+          ${(o.orderStatus === 'NEW' || o.orderStatus === 'PREPARING') ? `<button onclick="printKotForOrderId('${o.orderId}')" style="flex:1;padding:12px;background:#1a1a1a;color:#fff;border:none;border-radius:10px;font-size:.9rem;font-weight:700;cursor:pointer;">🖨️ Print KOT</button>` : ''}
+          ${o.orderStatus === 'READY' ? `<button onclick="markOrderServed('${o.orderId}')" style="flex:1;padding:12px;background:#2e7d32;color:#fff;border:none;border-radius:10px;font-size:.95rem;font-weight:700;cursor:pointer;letter-spacing:.3px;">🍽️ Mark Order Served</button>` : ''}
+        </div>
       </div>`;
     }).join('');
 
@@ -980,7 +1652,7 @@
         const timeStr = order.orderDate ? (() => {
           try {
             const d = new Date(order.orderDate.replace(' ', 'T') + 'Z');
-            return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+            return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
           } catch(_) { return order.orderDate; }
         })() : '';
 
@@ -1122,6 +1794,18 @@
     return _line(left + ' '.repeat(gap) + right);
   }
 
+  // Manual 12-hour formatter — Intl's dateStyle/timeStyle shorthands don't
+  // reliably combine with an explicit hour12 override across browsers, and
+  // this runs on whatever browser is on the staff tablet/phone.
+  function _formatIst12h(d) {
+    const dateStr = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    let h = d.getHours();
+    const m = String(d.getMinutes()).padStart(2, '0');
+    const ampm = h < 12 ? 'AM' : 'PM';
+    h = h % 12; if (h === 0) h = 12;
+    return `${dateStr}, ${h}:${m} ${ampm}`;
+  }
+
   function _buildEscPos(order) {
     const items    = order.items || [];
     const total    = Math.round(order.orderAmount ?? 0);
@@ -1132,13 +1816,13 @@
     const dateStr    = order.orderDate ? (() => {
       try {
         const d = new Date(order.orderDate.replace(' ', 'T') + 'Z');
-        return d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+        return _formatIst12h(d);
       } catch(_) { return order.orderDate; }
-    })() : new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+    })() : _formatIst12h(new Date());
 
     const bytes = [
       ESC, 0x40,
-      ..._size(2, 2), ..._center('SB CAFE'),
+      ..._size(2, 2), ..._center('SWADMAHAL'),
       ..._size(1, 1), ..._center('sastabazaarcafe.in'),
       ..._center('97495 94590'),
       ..._line(),
@@ -1177,21 +1861,70 @@
     return new Uint8Array(bytes);
   }
 
-  async function _btPrint(order) {
+  async function _btPrint(order, builder) {
+    builder = builder || _buildEscPos;
     if (!_btChar) {
       const ok = await _btConnect();
       if (!ok) { alert('Could not connect to printer. Make sure Bluetooth is on and printer is nearby.'); return; }
     }
     try {
-      const bytes = _buildEscPos(order);
+      const bytes = builder(order);
       await _btWrite(bytes);
     } catch (e) {
       _btDevice = null; _btChar = null;
       const ok = await _btConnect();
       if (!ok) { alert('Printer disconnected. Please try again.'); return; }
-      await _btWrite(_buildEscPos(order));
+      await _btWrite(builder(order));
     }
   }
+
+  // ── KOT (kitchen ticket) printing ────────────────────────────────────────────
+  // Unlike the bill, a KOT has no price/payment info — it's just what the
+  // kitchen needs to prepare: table, order id, items and instructions.
+  function _buildKotEscPos(order) {
+    const items   = order.items || [];
+    const tableNo = order.tableNumber ? `Table ${order.tableNumber}` : 'Walk-in';
+    const orderId = order.orderId ?? '';
+    const dateStr = order.orderDate ? (() => {
+      try {
+        const d = new Date(order.orderDate.replace(' ', 'T') + 'Z');
+        return _formatIst12h(d);
+      } catch(_) { return order.orderDate; }
+    })() : _formatIst12h(new Date());
+
+    const bytes = [
+      ESC, 0x40,
+      ..._size(2, 2), ..._center('KOT'),
+      ..._size(1, 1),
+      ..._line(),
+      ..._divider(),
+      ..._left(),
+      ..._bold(true), ..._size(1, 2), ..._line(tableNo), ..._size(1, 1), ..._bold(false),
+      ..._line(`Order: ${orderId}`),
+      ..._line(`Date : ${dateStr}`),
+      ...(order.instructions ? [..._line(`Note : ${order.instructions.substring(0, 30)}`)] : []),
+      ..._divider(),
+    ];
+
+    for (const item of items) {
+      bytes.push(..._bold(true), ..._size(1, 2), ..._line(`${item.quantity}x ${item.productName}`), ..._size(1, 1), ..._bold(false));
+    }
+
+    bytes.push(
+      ..._divider(),
+      ..._line(), ..._line(), ..._line(),
+      GS, 0x56, 0x41, 0x10,
+    );
+
+    return new Uint8Array(bytes);
+  }
+
+  async function printKotForOrderId(orderId) {
+    const order = _oAllOrders.find(o => o.orderId === orderId);
+    if (!order) { alert('Order not found — try refreshing.'); return; }
+    await _btPrint(order, _buildKotEscPos);
+  }
+  window.printKotForOrderId = printKotForOrderId;
 
   // ── Payment mode picker → then print ─────────────────────────────────────────
   function askPayMode(order, savedItems) {
@@ -1263,9 +1996,9 @@
     const orderDate = btOrder.orderDate ? (() => {
       try {
         const d = new Date(btOrder.orderDate.replace(' ', 'T') + 'Z');
-        return d.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+        return _formatIst12h(d);
       } catch(_) { return btOrder.orderDate; }
-    })() : new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+    })() : _formatIst12h(new Date());
 
     const itemRows = items.map(i => `
       <tr>
@@ -1286,7 +2019,7 @@
       .total{display:flex;justify-content:space-between;font-weight:900;font-size:14px;padding-top:6px}
       @media print{.no-print{display:none}}
     </style></head><body>
-      <div class="center"><div class="brand">SB CAFE</div><div style="font-size:11px">sastabazaarcafe.in</div></div>
+      <div class="center"><div class="brand">SWADMAHAL</div><div style="font-size:11px">sastabazaarcafe.in</div></div>
       <hr>
       <div style="font-size:11px">
         ${tableNo ? `Table: ${tableNo}<br>` : ''}${custName ? `Name: ${custName}<br>` : ''}
@@ -1349,10 +2082,10 @@
     }
   }
 
-  function _makeItemStars(name) {
+  function _makeItemStars(name, nameBn) {
     const row = document.createElement('div');
     row.className = 'fb-item-row';
-    row.innerHTML = `<span class="fb-item-name">${name}</span>`;
+    row.innerHTML = `<span class="fb-item-name">${name}${nameBn ? `<br><span class="fb-label-bn" style="margin:0">${nameBn}</span>` : ''}</span>`;
     const stars = document.createElement('div');
     stars.className = 'fb-stars';
     for (let i = 1; i <= 5; i++) {
@@ -1373,7 +2106,7 @@
     return row;
   }
 
-  function openFeedback(order) {
+  async function openFeedback(order) {
     _fbOrder = order;
     Object.keys(_fbItemRatings).forEach(k => delete _fbItemRatings[k]);
     _fbService = 0;
@@ -1388,10 +2121,11 @@
     document.getElementById('fb-mobile').value = mobile;
     document.getElementById('fb-comment').value = '';
 
-    // Item rows
+    // Item rows (with Bengali dish name where available)
+    const bnMap = await _nameBnLookup();
     const itemsEl = document.getElementById('fb-items');
     itemsEl.innerHTML = '';
-    (order.items || []).forEach(i => itemsEl.appendChild(_makeItemStars(i.productName)));
+    (order.items || []).forEach(i => itemsEl.appendChild(_makeItemStars(i.productName, bnMap[i.productName])));
 
     // Service & atmosphere stars
     _makeStars('fb-stars-service',    v => { _fbService = v; });

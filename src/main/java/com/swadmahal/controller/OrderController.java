@@ -12,6 +12,7 @@ import java.time.LocalDate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/orders")
@@ -55,6 +56,23 @@ public class OrderController {
         String riderPhone = (String) body.get("riderPhone");
         orderService.updateStatus(orderId, status, riderId, riderName, riderPhone);
         return ResponseEntity.ok(Map.of("updated", orderId));
+    }
+
+    /**
+     * Customer-initiated cancellation — only allowed within 60 seconds of
+     * placing the order (enforced server-side in OrderService.cancelOrder).
+     * POST /v1/orders/{orderId}/cancel
+     */
+    @PostMapping("/{orderId}/cancel")
+    public ResponseEntity<Map<String, String>> cancelOrder(@PathVariable String orderId) {
+        try {
+            orderService.cancelOrder(orderId);
+            return ResponseEntity.ok(Map.of("cancelled", orderId));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     // ── Dine-in / Kitchen endpoints ──────────────────────────────────────────
@@ -105,6 +123,20 @@ public class OrderController {
     }
 
     /**
+     * Today's cancelled orders — getActiveOrders() excludes CANCELLED
+     * entirely, so without this the partner app has no way to see an order
+     * a customer cancelled.
+     * GET /v1/orders/cancelled/today
+     * Optional ?date=YYYY-MM-DD to fetch a specific date.
+     */
+    @GetMapping("/cancelled/today")
+    public ResponseEntity<List<OrderResponse>> getCancelledToday(
+            @RequestParam(required = false) String date) {
+        LocalDate d = date != null ? LocalDate.parse(date) : LocalDate.now();
+        return ResponseEntity.ok(orderService.getCancelledOrdersByDate(d));
+    }
+
+    /**
      * Update per-item kitchen status (NEW → READY → SERVED).
      * PATCH /v1/orders/{orderId}/items/{itemId}/status
      * Body: { "status": "READY" }
@@ -135,12 +167,30 @@ public class OrderController {
         return ResponseEntity.ok(Map.of("updated", orderId));
     }
 
+    /**
+     * Statuses the partner app may set manually through this endpoint.
+     * Deliberately excludes ASSIGNED/ACCEPTED/PICKED_UP/DELIVERED — those
+     * must only ever be set by the rider backend's real assignment/pickup/
+     * delivery flow (POST /{orderId}/status), never pushed by staff tapping
+     * a button here. A manual "Out for Delivery" button used to call this
+     * endpoint with PICKED_UP, which left the order showing out-for-delivery
+     * with no rider actually assigned — the UI button was removed too, but
+     * this allowlist is the real enforcement in case anything else calls it.
+     */
+    private static final Set<OrderStatus> MANUALLY_SETTABLE_STATUSES = Set.of(
+            OrderStatus.NEW, OrderStatus.PENDING, OrderStatus.PREPARING,
+            OrderStatus.READY, OrderStatus.SERVED, OrderStatus.CANCELLED);
+
     @PatchMapping("/{orderId}/dine-in-status")
     public ResponseEntity<Map<String, String>> updateDineInStatus(
             @PathVariable String orderId,
             @RequestBody Map<String, String> body
     ) {
         OrderStatus status = OrderStatus.valueOf(body.get("status"));
+        if (!MANUALLY_SETTABLE_STATUSES.contains(status)) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", status.name() + " can only be set by the rider backend, not manually"));
+        }
         orderService.updateStatus(orderId, status, null, null, null);
         return ResponseEntity.ok(Map.of("updated", orderId, "status", status.name()));
     }

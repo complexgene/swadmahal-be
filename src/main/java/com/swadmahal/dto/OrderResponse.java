@@ -21,10 +21,12 @@ public class OrderResponse {
     private String customerPhone;
     private String deliveryAddress;
     private Double savings;
+    private String promoCode;
     private String restaurantName;
     private String restaurantAddress;
     private String riderName;
     private String riderPhone;
+    private String preparingAt;
     private String assignedAt;
     private String pickedUpAt;
     private String deliveredAt;
@@ -47,10 +49,12 @@ public class OrderResponse {
         res.setCustomerPhone(order.getMobileNumber());
         res.setDeliveryAddress(order.getDeliveryAddress());
         res.setSavings(order.getSavings());
+        res.setPromoCode(order.getPromoCode());
         res.setRestaurantName(order.getRestaurantName());
         res.setRestaurantAddress(order.getRestaurantAddress());
         res.setRiderName(order.getRiderName());
         res.setRiderPhone(order.getRiderPhone());
+        res.setPreparingAt(order.getPreparingAt() != null ? order.getPreparingAt().format(FORMATTER) : null);
         res.setAssignedAt(order.getAssignedAt() != null ? order.getAssignedAt().format(FORMATTER) : null);
         res.setPickedUpAt(order.getPickedUpAt() != null ? order.getPickedUpAt().format(FORMATTER) : null);
         res.setDeliveredAt(order.getDeliveredAt() != null ? order.getDeliveredAt().format(FORMATTER) : null);

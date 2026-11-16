@@ -9,11 +9,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * One row per day — total revenue entered by staff at end of day.
+ * One manual sales entry for a day — e.g. a Zomato payout, a Swiggy payout,
+ * local cash sales, a second Zomato account, etc. Multiple rows can exist
+ * for the same entry_date, each with its own source label, so staff can
+ * track where each figure came from instead of one combined total.
  */
 @Data
 @Entity
-@Table(name = "daily_sales", uniqueConstraints = @UniqueConstraint(columnNames = "entry_date"))
+@Table(name = "daily_sales")
 public class DailySales {
 
     @Id
@@ -25,6 +28,10 @@ public class DailySales {
 
     @Column(name = "revenue", nullable = false)
     private Double revenue;
+
+    /** Short label for where this sales figure came from, e.g. "Zomato #1", "Swiggy", "Local Cash". */
+    @Column(name = "source")
+    private String source;
 
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;

@@ -29,6 +29,11 @@ public class RiderOtpService {
 
     private boolean twilioReady = false;
 
+    // Google Play reviewer test account — lets reviewers log in without a real
+    // Indian SIM to receive SMS. Never routes to Twilio for this number.
+    private static final String REVIEWER_PHONE = "9999999999";
+    private static final String REVIEWER_OTP = "123456";
+
     @PostConstruct
     public void init() {
         if (!accountSid.isBlank() && !authToken.isBlank() && !verifyServiceSid.isBlank()) {
@@ -41,6 +46,10 @@ public class RiderOtpService {
     }
 
     public void sendOtp(String phone) {
+        if (REVIEWER_PHONE.equals(phone)) {
+            log.info("[RiderOTP] Reviewer test number {} — skipping Twilio send", phone);
+            return;
+        }
         String e164 = "+91" + phone;
         log.info("[RiderOTP] Sending Twilio Verify OTP to {}", e164);
 
@@ -59,6 +68,11 @@ public class RiderOtpService {
     }
 
     public boolean verifyOtp(String phone, String code) {
+        if (REVIEWER_PHONE.equals(phone)) {
+            boolean valid = REVIEWER_OTP.equals(code.trim());
+            log.info("[RiderOTP] Reviewer test number {} — bypass verify: {}", phone, valid);
+            return valid;
+        }
         String e164 = "+91" + phone;
         log.info("[RiderOTP] Verifying OTP for {}", e164);
 

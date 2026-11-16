@@ -26,6 +26,14 @@ public class MenuItem {
     private Integer basePrice;
 
     /**
+     * Cost price in rupees — what the item costs to make/source, edited by
+     * staff as market prices change. Null until set; profit can't be
+     * computed for an item until a cost is entered.
+     */
+    @Column(name = "cost_price")
+    private Integer costPrice;
+
+    /**
      * Per-item discount percentage (0–100). Applied on top of the global discount.
      * Effective price = basePrice * (1 - itemDiscount/100) * (1 - globalDiscount/100)
      */
@@ -51,6 +59,10 @@ public class MenuItem {
     /** Minutes needed to prepare this item. Default 10. */
     @Column(name = "prep_time_minutes", nullable = false)
     private Integer prepTimeMinutes = 10;
+
+    /** true = veg, false = non-veg, null = not yet classified. */
+    @Column(name = "is_veg")
+    private Boolean isVeg;
 
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)

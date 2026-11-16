@@ -3,6 +3,7 @@ package com.swadmahal.controller;
 import com.swadmahal.model.Customer;
 import com.swadmahal.repository.CustomerRepository;
 import com.swadmahal.service.CustomerJwtService;
+import com.swadmahal.service.FcmService;
 import com.swadmahal.service.RiderOtpService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,7 @@ public class AuthController {
     private final RiderOtpService    otpService;
     private final CustomerRepository customerRepository;
     private final CustomerJwtService customerJwtService;
+    private final FcmService         fcmService;
 
     @PostMapping("/otp/send")
     public ResponseEntity<Map<String, Object>> sendOtp(@RequestParam String phone) {
@@ -72,6 +74,7 @@ public class AuthController {
             customer.setPhone(phone);
             customer = customerRepository.save(customer);
             log.info("[Auth] New customer created — id={} phone={}", customer.getId(), phone);
+            fcmService.sendToPartner("📲 New App Install", "A new customer just logged in: " + phone);
         } else {
             customer = existing.get();
             log.info("[Auth] Existing customer login — id={} phone={}", customer.getId(), phone);
@@ -87,5 +90,30 @@ public class AuthController {
         body.put("phone", phone);
         body.put("newCustomer", newCustomer);
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Sets the customer's name — asked for right after OTP verification on
+     * first registration, so delivery riders can call customers by name
+     * instead of just reading out the phone number.
+     * PATCH /v1/api/auth/customer/{customerId}/name
+     * Body: { "name": "Priya Sharma" }
+     */
+    @PatchMapping("/customer/{customerId}/name")
+    public ResponseEntity<Map<String, Object>> setCustomerName(
+            @PathVariable Long customerId,
+            @RequestBody Map<String, String> body) {
+        String name = body.get("name");
+        if (name == null || name.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Name is required"));
+        }
+        Customer customer = customerRepository.findById(customerId).orElse(null);
+        if (customer == null) {
+            return ResponseEntity.notFound().build();
+        }
+        customer.setName(name.trim());
+        customerRepository.save(customer);
+        log.info("[Auth] Customer {} name set: {}", customerId, name.trim());
+        return ResponseEntity.ok(Map.of("success", true, "name", customer.getName()));
     }
 }

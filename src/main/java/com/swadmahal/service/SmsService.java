@@ -66,6 +66,40 @@ public class SmsService {
         }
     }
 
+    /**
+     * Sends a single SMS to an arbitrary customer number — used as the
+     * fallback channel for broadcast promos when a customer has no
+     * registered FCM token (i.e. hasn't installed/logged into the app).
+     * Returns true if the send succeeded (or would have, in log-only mode is
+     * still false — caller should treat false as "not actually delivered").
+     */
+    public boolean sendSms(String toPhone, String message) {
+        if (!smsEnabled || accountSid.isBlank() || fromNumber.isBlank()) {
+            log.warn("[SMS] Twilio not configured — skipping send to {}", toPhone);
+            return false;
+        }
+        try {
+            Message msg = Message.creator(
+                    new PhoneNumber(formatIndianNumber(toPhone)),
+                    new PhoneNumber(fromNumber),
+                    message
+            ).create();
+            log.info("[SMS] Sent to {} — SID: {}", toPhone, msg.getSid());
+            return true;
+        } catch (Exception e) {
+            log.error("[SMS] Failed to send to {}: {}", toPhone, e.getMessage());
+            return false;
+        }
+    }
+
+    /** Customer numbers are stored as plain 10-digit strings; Twilio needs E.164 (+91...). */
+    private String formatIndianNumber(String phone) {
+        String digits = phone.replaceAll("[^0-9]", "");
+        if (digits.length() == 10) return "+91" + digits;
+        if (digits.startsWith("91") && digits.length() == 12) return "+" + digits;
+        return phone.startsWith("+") ? phone : "+" + digits;
+    }
+
     private String buildMessage(List<StockLog> items) {
         StringBuilder sb = new StringBuilder("Swadmahal Stock Alert - Items to bring today:\n");
         for (StockLog log : items) {

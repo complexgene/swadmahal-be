@@ -49,6 +49,14 @@ public class PartnerTokenController {
         return ResponseEntity.ok(Map.of("status", "silenced"));
     }
 
+    /** Called by swadmahal-rider when a new rider completes signup — alerts staff to review. */
+    @PostMapping("/rider-signup-alert")
+    public ResponseEntity<Map<String, String>> riderSignupAlert(@RequestBody Map<String, Object> body) {
+        String name = String.valueOf(body.getOrDefault("name", "A rider"));
+        fcmService.sendToPartner("New Rider Signup", name + " has signed up and needs approval.");
+        return ResponseEntity.ok(Map.of("status", "sent"));
+    }
+
     @PostMapping("/pin")
     public ResponseEntity<Map<String, String>> updatePin(@RequestBody Map<String, String> body) {
         String newPin = body.get("pin");

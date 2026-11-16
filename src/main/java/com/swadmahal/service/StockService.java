@@ -128,7 +128,9 @@ public class StockService {
         LocalDate date = req.getEntryDate() != null
                 ? LocalDate.parse(req.getEntryDate())
                 : LocalDate.now();
-        DailySales sales = dailySalesRepository.findByEntryDate(date).orElse(new DailySales());
+        // Always inserts a new entry — a day can have multiple manual sales
+        // entries (Zomato, Swiggy, local cash, etc.), same as /audit/sales.
+        DailySales sales = new DailySales();
         sales.setEntryDate(date);
         sales.setRevenue(req.getRevenue());
         sales.setNote(req.getNote());
@@ -145,8 +147,10 @@ public class StockService {
 
     public List<DailyReportRow> getMonthlyReport(int year, int month) {
         List<StockLog> logs = stockLogRepository.findByMonth(year, month);
-        Map<LocalDate, DailySales> salesMap = dailySalesRepository.findByMonth(year, month)
-                .stream().collect(Collectors.toMap(DailySales::getEntryDate, s -> s));
+        // A day can have multiple manual sales entries — sum them for the report.
+        Map<LocalDate, Double> salesMap = dailySalesRepository.findByMonth(year, month)
+                .stream().collect(Collectors.groupingBy(DailySales::getEntryDate,
+                        Collectors.summingDouble(DailySales::getRevenue)));
 
         // Group logs by date
         Map<LocalDate, List<StockLog>> byDate = new LinkedHashMap<>();
@@ -182,8 +186,7 @@ public class StockService {
                     .mapToDouble(p -> p.getCost() != null ? p.getCost() : 0.0)
                     .sum();
 
-            DailySales sales = salesMap.get(date);
-            Double revenue = sales != null ? sales.getRevenue() : null;
+            Double revenue = salesMap.get(date);
             Double profitLoss = (revenue != null) ? revenue - totalPurchaseCost : null;
 
             DailyReportRow row = new DailyReportRow();

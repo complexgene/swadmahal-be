@@ -48,6 +48,8 @@ public class AddressController {
         address.setTitle(req.getTitle());
         address.setFullAddress(req.getFullAddress());
         address.setDefault(isFirst || req.isDefault());
+        address.setLatitude(req.getLatitude());
+        address.setLongitude(req.getLongitude());
 
         return ResponseEntity.ok(AddressResponse.from(repo.save(address)));
     }
@@ -68,6 +70,8 @@ public class AddressController {
                 }
                 address.setTitle(req.getTitle());
                 address.setFullAddress(req.getFullAddress());
+                address.setLatitude(req.getLatitude());
+                address.setLongitude(req.getLongitude());
                 return ResponseEntity.ok(AddressResponse.from(repo.save(address)));
             })
             .orElse(ResponseEntity.notFound().build());

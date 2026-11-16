@@ -42,11 +42,39 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("SELECT o FROM Order o WHERE o.orderDate >= :from AND o.orderDate <= :to ORDER BY o.orderDate ASC")
     List<Order> findByDateRange(@Param("from") java.time.LocalDateTime from, @Param("to") java.time.LocalDateTime to);
 
+    // Distinct customers who have placed at least one ONLINE order (excludes dine-in WALK-IN)
+    @Query("SELECT COUNT(DISTINCT o.mobileNumber) FROM Order o WHERE o.orderType = 'ONLINE'")
+    long countDistinctOnlineCustomers();
+
+    long countByOrderStatus(OrderStatus status);
+
+    // All distinct customer mobile numbers across every order (ONLINE + DINE_IN),
+    // for the broadcast feature's "all customers" scope. Excludes the WALK-IN
+    // placeholder and the common all-zeros junk value used when staff don't
+    // capture a real number at the counter.
+    @Query("SELECT DISTINCT o.mobileNumber FROM Order o WHERE o.mobileNumber NOT IN ('WALK-IN', '0000000000')")
+    List<String> findAllDistinctCustomerMobileNumbers();
+
+    // Orders whose delayed rider-broadcast is due (30% of prep time elapsed) and hasn't fired yet.
+    // Matches PENDING/PREPARING/READY (not just PENDING) — a fast-moving order can race past
+    // PENDING before its scheduled broadcast time arrives, which otherwise permanently hides it
+    // from this query forever since riderBroadcastSent never flips to true. Restricted to ONLINE
+    // orders only; DINE_IN orders never go through rider broadcast.
+    @Query("SELECT o FROM Order o WHERE o.orderType = 'ONLINE' " +
+           "AND o.orderStatus IN ('PENDING', 'PREPARING', 'READY') AND o.riderBroadcastSent = false " +
+           "AND o.riderBroadcastAt IS NOT NULL AND o.riderBroadcastAt <= :now")
+    List<Order> findDueForRiderBroadcast(@Param("now") LocalDateTime now);
+
+    @Modifying
+    @Query("UPDATE Order o SET o.riderBroadcastSent = true WHERE o.id = :id")
+    int markRiderBroadcastSent(@Param("id") Long id);
+
     @Modifying
     @Query(value = "UPDATE orders SET order_status = :status, " +
            "rider_id    = COALESCE(:riderId,    rider_id), " +
            "rider_name  = COALESCE(:riderName,  rider_name), " +
            "rider_phone = COALESCE(:riderPhone, rider_phone), " +
+           "preparing_at = IF(:status = 'PREPARING', :now, preparing_at), " +
            "assigned_at  = IF(:status = 'ASSIGNED',  :now, assigned_at), " +
            "picked_up_at = IF(:status = 'PICKED_UP', :now, picked_up_at), " +
            "delivered_at = IF(:status = 'DELIVERED', :now, delivered_at) " +

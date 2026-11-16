@@ -55,29 +55,29 @@ public class MenuService {
         }
     }
 
+    /**
+     * Inserts any SEED_DATA rows missing from the DB (e.g. new menu items added
+     * in code). Deliberately does NOT touch name/price on items that already
+     * exist — those are live admin-editable fields (PATCH /menu/items/{id}),
+     * and this used to silently overwrite every admin rename/re-price back to
+     * the hardcoded seed value on every single deploy.
+     */
     @Transactional
     public void applyUpdates() {
         for (Object[] row : SEED_DATA) {
             String id = (String) row[0];
-            menuItemRepo.findById(id).ifPresentOrElse(m -> {
-                m.setName((String) row[1]);
-                m.setBasePrice((Integer) row[3]);
-                menuItemRepo.save(m);
-            }, () -> {
-                // Insert new item if it doesn't exist yet
-                MenuItem m = new MenuItem();
-                m.setId(id);
-                m.setName((String) row[1]);
-                m.setCategory((String) row[2]);
-                m.setBasePrice((Integer) row[3]);
-                m.setItemDiscountPercent(0);
-                m.setActive(true);
-                m.setOutOfStock(false);
-                menuItemRepo.save(m);
-                log.info("[Menu] New item inserted: {} {}", id, row[1]);
-            });
+            if (menuItemRepo.existsById(id)) continue;
+            MenuItem m = new MenuItem();
+            m.setId(id);
+            m.setName((String) row[1]);
+            m.setCategory((String) row[2]);
+            m.setBasePrice((Integer) row[3]);
+            m.setItemDiscountPercent(0);
+            m.setActive(true);
+            m.setOutOfStock(false);
+            menuItemRepo.save(m);
+            log.info("[Menu] New item inserted: {} {}", id, row[1]);
         }
-        log.info("[Menu] Price/name updates applied");
     }
 
     // ── Config ────────────────────────────────────────────────────────────────
@@ -98,13 +98,54 @@ public class MenuService {
         return menuConfigRepo.save(cfg);
     }
 
+    @Transactional
+    public MenuConfig setGlobalMarkup(int percent) {
+        if (percent < 0 || percent > 500) throw new IllegalArgumentException("Markup must be 0–500");
+        MenuConfig cfg = getConfig();
+        cfg.setGlobalMarkupPercent(percent);
+        return menuConfigRepo.save(cfg);
+    }
+
+    @Transactional
+    public MenuConfig setFirstOrderDiscount(boolean enabled, int percent, int capRupees) {
+        if (percent < 0 || percent > 100) throw new IllegalArgumentException("Discount must be 0–100");
+        if (capRupees < 0) throw new IllegalArgumentException("Cap must be >= 0");
+        MenuConfig cfg = getConfig();
+        cfg.setFirstOrderDiscountEnabled(enabled);
+        cfg.setFirstOrderDiscountPercent(percent);
+        cfg.setFirstOrderDiscountCapRupees(capRupees);
+        return menuConfigRepo.save(cfg);
+    }
+
+    @Transactional
+    public MenuConfig setAnnouncement(boolean enabled, String text) {
+        if (text != null && text.length() > 512) throw new IllegalArgumentException("Text too long (max 512 chars)");
+        MenuConfig cfg = getConfig();
+        cfg.setAnnouncementEnabled(enabled);
+        cfg.setAnnouncementText(text);
+        return menuConfigRepo.save(cfg);
+    }
+
     // ── Items ─────────────────────────────────────────────────────────────────
 
     public List<Map<String, Object>> getMenuForCustomer() {
-        int global = getConfig().getGlobalDiscountPercent();
+        MenuConfig cfg = getConfig();
+        int global = cfg.getGlobalDiscountPercent();
+        int markup = cfg.getGlobalMarkupPercent();
         return menuItemRepo.findByActiveTrueOrderByCategoryAscNameAsc()
                 .stream()
-                .map(m -> toResponse(m, global))
+                .map(m -> toResponse(m, global, markup, false))
+                .collect(Collectors.toList());
+    }
+
+    /** Partner-only — same shape as getMenuForCustomer() plus costPrice, for profit calculation. */
+    public List<Map<String, Object>> getMenuForPartner() {
+        MenuConfig cfg = getConfig();
+        int global = cfg.getGlobalDiscountPercent();
+        int markup = cfg.getGlobalMarkupPercent();
+        return menuItemRepo.findByActiveTrueOrderByCategoryAscNameAsc()
+                .stream()
+                .map(m -> toResponse(m, global, markup, true))
                 .collect(Collectors.toList());
     }
 
@@ -124,11 +165,52 @@ public class MenuService {
         return menuItemRepo.findById(id).orElseThrow();
     }
 
+    /**
+     * Creates a brand-new menu item — there was previously no way to add one
+     * at all, only edit/toggle existing items (everything on the menu came
+     * from the one-time SEED_DATA seed). Generates a 10-digit numeric string
+     * ID matching the existing Zomato-style ID format used by every seeded
+     * item, so new items are indistinguishable from the original catalog.
+     */
     @Transactional
-    public MenuItem updateItem(String id, Integer basePrice, Integer itemDiscountPercent, Boolean active, String nameBn, String image, Integer prepTimeMinutes) {
+    public MenuItem addItem(String name, String category, int basePrice, String nameBn, Boolean isVeg) {
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("name must not be blank");
+        if (category == null || category.isBlank()) throw new IllegalArgumentException("category must not be blank");
+        if (basePrice < 0) throw new IllegalArgumentException("basePrice must be >= 0");
+
+        String id;
+        do {
+            id = String.valueOf(1_000_000_000L + (long) (Math.random() * 99_999_999L));
+        } while (menuItemRepo.existsById(id));
+
+        MenuItem m = new MenuItem();
+        m.setId(id);
+        m.setName(name);
+        m.setCategory(category);
+        m.setBasePrice(basePrice);
+        m.setItemDiscountPercent(0);
+        m.setActive(true);
+        m.setOutOfStock(false);
+        m.setNameBn(nameBn);
+        m.setIsVeg(isVeg);
+        MenuItem saved = menuItemRepo.save(m);
+        log.info("[Menu] New item added via API: {} {} ({})", id, name, category);
+        return saved;
+    }
+
+    @Transactional
+    public MenuItem updateItem(String id, String name, Integer basePrice, Integer costPrice, Integer itemDiscountPercent, Boolean active, String nameBn, String image, Integer prepTimeMinutes, Boolean isVeg) {
         MenuItem m = menuItemRepo.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Menu item not found: " + id));
+        if (name != null) {
+            if (name.isBlank()) throw new IllegalArgumentException("name must not be blank");
+            m.setName(name);
+        }
         if (basePrice != null) m.setBasePrice(basePrice);
+        if (costPrice != null) {
+            if (costPrice < 0) throw new IllegalArgumentException("costPrice must be >= 0");
+            m.setCostPrice(costPrice);
+        }
         if (itemDiscountPercent != null) {
             if (itemDiscountPercent < 0 || itemDiscountPercent > 100)
                 throw new IllegalArgumentException("itemDiscountPercent must be 0–100");
@@ -138,6 +220,7 @@ public class MenuService {
         if (nameBn != null) m.setNameBn(nameBn);
         if (image != null) m.setImage(image);
         if (prepTimeMinutes != null) m.setPrepTimeMinutes(prepTimeMinutes);
+        if (isVeg != null) m.setIsVeg(isVeg);
         return menuItemRepo.save(m);
     }
 
@@ -149,14 +232,20 @@ public class MenuService {
      */
     public Integer effectivePrice(String itemId) {
         return menuItemRepo.findById(itemId).map(m -> {
-            int global = getConfig().getGlobalDiscountPercent();
-            return computePrice(m.getBasePrice(), m.getItemDiscountPercent(), global);
+            MenuConfig cfg = getConfig();
+            return computePrice(m.getBasePrice(), m.getItemDiscountPercent(),
+                    cfg.getGlobalDiscountPercent(), cfg.getGlobalMarkupPercent());
         }).orElse(null);
+    }
+
+    /** Returns the item's cost price, or null if the item doesn't exist or has none set. */
+    public Integer costPrice(String itemId) {
+        return menuItemRepo.findById(itemId).map(MenuItem::getCostPrice).orElse(null);
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private Map<String, Object> toResponse(MenuItem m, int global) {
+    private Map<String, Object> toResponse(MenuItem m, int global, int markup, boolean includeCost) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("id", m.getId());
         r.put("name", m.getName());
@@ -165,16 +254,32 @@ public class MenuService {
         r.put("basePrice", m.getBasePrice());
         r.put("itemDiscountPercent", m.getItemDiscountPercent());
         r.put("globalDiscountPercent", global);
-        r.put("price", computePrice(m.getBasePrice(), m.getItemDiscountPercent(), global));
+        r.put("globalMarkupPercent", markup);
+        // Struck-through "was" price shown in the app — basePrice after markup,
+        // BEFORE any discount. Without this the app had no honest way to show
+        // the markup: it was defaulting to raw basePrice as the strikethrough,
+        // which silently hid the markup inside what looked like a bigger
+        // discount than actually applied.
+        r.put("priceBeforeDiscount", applyMarkup(m.getBasePrice(), markup));
+        r.put("price", computePrice(m.getBasePrice(), m.getItemDiscountPercent(), global, markup));
+        r.put("isVeg", m.getIsVeg());
         r.put("outOfStock", m.getOutOfStock());
         r.put("active", m.getActive());
         r.put("image", m.getImage());
         r.put("prepTimeMinutes", m.getPrepTimeMinutes());
+        // costPrice is deliberately never included in the customer-facing
+        // response — only the partner endpoint sets includeCost=true.
+        if (includeCost) r.put("costPrice", m.getCostPrice());
         return r;
     }
 
-    private int computePrice(int base, int itemDiscount, int globalDiscount) {
-        double after = base * (1.0 - itemDiscount / 100.0) * (1.0 - globalDiscount / 100.0);
+    private int applyMarkup(int base, int markup) {
+        return (int) Math.round(base * (1.0 + markup / 100.0));
+    }
+
+    /** effective price = basePrice * (1 + markup/100) * (1 - itemDiscount/100) * (1 - globalDiscount/100) */
+    private int computePrice(int base, int itemDiscount, int globalDiscount, int markup) {
+        double after = base * (1.0 + markup / 100.0) * (1.0 - itemDiscount / 100.0) * (1.0 - globalDiscount / 100.0);
         return (int) Math.round(after);
     }
 
@@ -251,8 +356,8 @@ public class MenuService {
         {"1050113110","Double Patty","Burgers",99},
         {"1050113230","Single Patty","Burgers",99},
         {"1050113231","Double Patty","Burgers",130},
-        {"1056237248","6 Pieces","Momos",60},
-        {"1056237249","8 Pieces","Momos",80},
+        {"1056237248","Veg Momos (6 pcs)","Momos",60},
+        {"1056237249","Veg Momos (8 pcs)","Momos",80},
         {"1039294450","Gondhoraj Chicken Momos [6 Pieces]","Momos",80},
         {"1025321491","Fried Chicken Momos [6 Pieces]","Momos",80},
         {"1049785876","Kurkurey Chicken Momos [6 Pc]","Momos",100},
@@ -373,29 +478,29 @@ public class MenuService {
         {"1030168430","Oreo Milkshake","Beverages",99},
         {"1030168431","Kitkat Shake","Beverages",99},
         {"1047159825","Chocolate Milkshake","Beverages",99},
-        {"1056238377","1 Litre","Beverages",50},
-        {"1056238378","250 Ml","Beverages",20},
-        {"1056238379","2 Litre","Beverages",99},
-        {"1056238380","500 Ml","Beverages",30},
-        {"1028235223","1 Litre","Beverages",50},
-        {"1028235224","2 Litre","Beverages",99},
-        {"1028235225","250 Ml","Beverages",20},
-        {"1028235226","500 Ml","Beverages",30},
+        {"1056238377","Sprite (1 Litre)","Beverages",50},
+        {"1056238378","Sprite (250 ml)","Beverages",20},
+        {"1056238379","Sprite (2 Litre)","Beverages",99},
+        {"1056238380","Sprite (500 ml)","Beverages",30},
+        {"1028235223","Thums Up (1 Litre)","Beverages",50},
+        {"1028235224","Thums Up (2 Litre)","Beverages",99},
+        {"1028235225","Thums Up (250 ml)","Beverages",20},
+        {"1028235226","Thums Up (500 ml)","Beverages",30},
         {"1028323839","Maaza","Beverages",15},
         {"1056237991","Erzl Beverage","Beverages",30},
         {"1056237992","Jeera Beverage","Beverages",20},
-        {"1056237993","1 Litre","Beverages",50},
-        {"1056237994","250 Ml","Beverages",20},
-        {"1056237995","500 Ml","Beverages",30},
-        {"1072074219","1 Liter","Beverages",50},
-        {"1072074220","250 Ml","Beverages",20},
-        {"1072074221","500 Ml","Beverages",30},
-        {"1072074222","1l","Beverages",50},
-        {"1072074223","250ml","Beverages",20},
-        {"1072074224","500ml","Beverages",30},
-        {"1050482306","500 Ml","Beverages",10},
-        {"1050482307","1 Litre","Beverages",20},
-        {"1050482308","2 Litre","Beverages",30},
+        {"1056237993","Sprite (1 Litre)","Beverages",50},
+        {"1056237994","Sprite (250 ml)","Beverages",20},
+        {"1056237995","Sprite (500 ml)","Beverages",30},
+        {"1072074219","Fanta (1 Litre)","Beverages",50},
+        {"1072074220","Fanta (250 ml)","Beverages",20},
+        {"1072074221","Fanta (500 ml)","Beverages",30},
+        {"1072074222","Limca (1 Litre)","Beverages",50},
+        {"1072074223","Limca (250 ml)","Beverages",20},
+        {"1072074224","Limca (500 ml)","Beverages",30},
+        {"1050482306","Kinley Water (500 ml)","Beverages",10},
+        {"1050482307","Kinley Water (1 Litre)","Beverages",20},
+        {"1050482308","Kinley Water (2 Litre)","Beverages",30},
         {"1028362900","Green Salad","Salads",50},
         {"1028369801","Cucumber Salad","Salads",30},
         {"1028369802","Onion Salad","Salads",30},

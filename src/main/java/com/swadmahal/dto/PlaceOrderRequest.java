@@ -13,6 +13,7 @@ public class PlaceOrderRequest {
     private Double totalAmount;
     private Double savings;
     private String paymentMethod;
+    private String promoCode;
 
     // DINE_IN: set orderType + tableNumber; leave delivery fields null
     private OrderType orderType;   // defaults to ONLINE if absent

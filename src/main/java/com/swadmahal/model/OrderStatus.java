@@ -9,7 +9,8 @@ public enum OrderStatus {
 
     // ── Delivery statuses (existing) ─────────────────────────────────────────
     PENDING,        // placed, waiting for rider assignment
-    ASSIGNED,       // rider assigned, heading to restaurant
+    ASSIGNED,       // rider assigned, not yet accepted
+    ACCEPTED,       // rider accepted, heading to restaurant
     PICKED_UP,      // rider picked up, heading to customer
     DELIVERED,      // successfully delivered
     CANCELLED       // cancelled (no rider found / timeout / customer request)

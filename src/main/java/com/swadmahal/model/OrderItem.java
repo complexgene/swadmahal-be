@@ -33,6 +33,18 @@ public class OrderItem {
     @Column(name = "total_price", nullable = false)
     private Double totalPrice;
 
+    /**
+     * Cost snapshotted from MenuItem.costPrice at order-creation time — same
+     * reasoning as unitPrice/totalPrice above: a later cost-price edit must
+     * not retroactively change profit on past orders. Null if the menu item
+     * had no cost price set when this order was placed.
+     */
+    @Column(name = "unit_cost")
+    private Double unitCost;
+
+    @Column(name = "total_cost")
+    private Double totalCost;
+
     /** Per-item kitchen status: NEW | READY | SERVED */
     @Column(name = "item_status", nullable = false)
     private String itemStatus = "NEW";
