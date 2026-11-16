@@ -38,6 +38,9 @@ dependencies {
     // Firebase Admin SDK (for FCM push notifications to partner app)
     implementation 'com.google.firebase:firebase-admin:9.4.3'
 
+    // Razorpay payment gateway
+    implementation 'com.razorpay:razorpay-java:1.4.6'
+
     compileOnly 'org.projectlombok:lombok'
     runtimeOnly 'com.mysql:mysql-connector-j'
     annotationProcessor 'org.projectlombok:lombok'

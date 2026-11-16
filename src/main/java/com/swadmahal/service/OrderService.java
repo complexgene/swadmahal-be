@@ -54,8 +54,15 @@ public class OrderService {
     @Value("${rider.backend.url}")
     private String riderBackendUrl;
 
+    @Value("${razorpay.key-secret}")
+    private String razorpayKeySecret;
+
     @Transactional
     public String placeOrder(PlaceOrderRequest request) {
+        if ("Razorpay".equals(request.getPaymentMethod())) {
+            verifyRazorpaySignature(request);
+        }
+
         String orderId = "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 
         OrderType orderType = request.getOrderType() != null ? request.getOrderType() : OrderType.ONLINE;
@@ -69,6 +76,8 @@ public class OrderService {
         order.setOrderAmount(request.getTotalAmount());
         order.setSavings(request.getSavings());
         order.setPaymentMethod(request.getPaymentMethod() != null ? request.getPaymentMethod() : (isDineIn ? "Pay at Counter" : "Cash on Delivery"));
+        order.setRazorpayOrderId(request.getRazorpayOrderId());
+        order.setRazorpayPaymentId(request.getRazorpayPaymentId());
 
         if (isDineIn) {
             order.setTableNumber(request.getTableNumber());
@@ -354,5 +363,33 @@ public class OrderService {
         order.setInstructions(instructions);
         orderRepository.save(order);
         log.info("Order {} instructions updated", orderId);
+    }
+
+    /**
+     * Confirms a Razorpay payment was genuinely authorized by Razorpay and
+     * belongs to this checkout, before the food order is ever persisted.
+     * Razorpay's documented scheme: HMAC-SHA256 of "{order_id}|{payment_id}"
+     * using the account's Key Secret must equal the signature they return.
+     */
+    private void verifyRazorpaySignature(PlaceOrderRequest request) {
+        String orderId = request.getRazorpayOrderId();
+        String paymentId = request.getRazorpayPaymentId();
+        String signature = request.getRazorpaySignature();
+        if (orderId == null || paymentId == null || signature == null) {
+            throw new SecurityException("Missing Razorpay payment details");
+        }
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(
+                    razorpayKeySecret.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] hash = mac.doFinal((orderId + "|" + paymentId).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : hash) hex.append(String.format("%02x", b));
+            if (!hex.toString().equals(signature)) {
+                throw new SecurityException("Razorpay signature mismatch — possible tampering");
+            }
+        } catch (java.security.NoSuchAlgorithmException | java.security.InvalidKeyException e) {
+            throw new SecurityException("Could not verify Razorpay signature", e);
+        }
     }
 }

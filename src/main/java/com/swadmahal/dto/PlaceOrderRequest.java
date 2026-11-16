@@ -15,6 +15,12 @@ public class PlaceOrderRequest {
     private String paymentMethod;
     private String promoCode;
 
+    // Present only when paymentMethod = "Razorpay" — verified server-side
+    // against razorpay.key-secret before the order is persisted.
+    private String razorpayOrderId;
+    private String razorpayPaymentId;
+    private String razorpaySignature;
+
     // DINE_IN: set orderType + tableNumber; leave delivery fields null
     private OrderType orderType;   // defaults to ONLINE if absent
     private Integer tableNumber;   // required when orderType = DINE_IN

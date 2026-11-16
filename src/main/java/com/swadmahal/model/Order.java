@@ -64,6 +64,14 @@ public class Order {
     @Column(name = "payment_method", nullable = false)
     private String paymentMethod;
 
+    // Set only for paymentMethod = "Razorpay" — the gateway's own IDs, kept
+    // for reconciliation against the Razorpay dashboard.
+    @Column(name = "razorpay_order_id")
+    private String razorpayOrderId;
+
+    @Column(name = "razorpay_payment_id")
+    private String razorpayPaymentId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "order_type", nullable = true, columnDefinition = "VARCHAR(20) DEFAULT 'ONLINE'")
     private OrderType orderType = OrderType.ONLINE;

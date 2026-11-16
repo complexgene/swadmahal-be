@@ -24,8 +24,12 @@ public class OrderController {
     // POST /v1/orders/create
     @PostMapping("/create")
     public ResponseEntity<Map<String, String>> placeOrder(@RequestBody PlaceOrderRequest request) {
-        String orderId = orderService.placeOrder(request);
-        return ResponseEntity.ok(Map.of("orderId", orderId));
+        try {
+            String orderId = orderService.placeOrder(request);
+            return ResponseEntity.ok(Map.of("orderId", orderId));
+        } catch (SecurityException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 
     // GET /v1/orders/user/{mobileNumber}
