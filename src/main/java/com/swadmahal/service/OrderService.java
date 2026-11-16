@@ -39,6 +39,8 @@ public class OrderService {
     private final PromoCodeRepository promoCodeRepo;
     private final RestTemplate restTemplate;
 
+    private static final long RIDER_BROADCAST_BASE_DELAY_SECONDS = 120;
+
     @Value("${restaurant.name:Swadmahal}")
     private String defaultRestaurantName;
 
@@ -154,12 +156,12 @@ public class OrderService {
 
         if (!isDineIn) {
             // Rider assignment shouldn't fire the instant the order is placed — the
-            // kitchen hasn't even started. Delay the broadcast to riders until 30%
-            // of the total prep time has elapsed, so the rider arrives closer to
-            // when the food is actually ready instead of waiting around.
-            int prepMinutes = computePrepTime(order);
-            long delaySeconds = Math.round(prepMinutes * 60 * 0.30);
-            order.setRiderBroadcastAt(LocalDateTime.now().plusSeconds(delaySeconds));
+            // kitchen hasn't even started preparing. Wait a flat 2 minutes so the
+            // kitchen has time to actually start before riders are alerted. If the
+            // kitchen marks the order READY before this timer elapses (e.g. a quick
+            // item like biryani), updateStatus() below broadcasts immediately
+            // instead of waiting out the rest of this timer.
+            order.setRiderBroadcastAt(LocalDateTime.now().plusSeconds(RIDER_BROADCAST_BASE_DELAY_SECONDS));
         }
 
         orderRepository.save(order);
@@ -321,6 +323,19 @@ public class OrderService {
         // didn't act on it) needs to stop immediately, not just on that device.
         if (status == OrderStatus.PREPARING || status == OrderStatus.ASSIGNED || status == OrderStatus.CANCELLED) {
             fcmService.silenceAll();
+        }
+
+        // Kitchen marked the order ready — if it's a quick item (e.g. biryani)
+        // that finished before the base 2-minute broadcast timer elapsed, don't
+        // make the rider wait out the rest of that timer; broadcast now instead.
+        if (status == OrderStatus.READY) {
+            orderRepository.findByOrderId(orderId).ifPresent(order -> {
+                if (order.getOrderType() == OrderType.ONLINE && !order.isRiderBroadcastSent()) {
+                    broadcastToRiders(order);
+                    orderRepository.markRiderBroadcastSent(order.getId());
+                    log.info("Order {} marked READY early — broadcasting to riders immediately", orderId);
+                }
+            });
         }
     }
 
