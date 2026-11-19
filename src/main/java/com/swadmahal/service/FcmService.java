@@ -4,9 +4,14 @@ import com.google.auth.oauth2.GoogleCredentials;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import com.google.firebase.messaging.AndroidConfig;
+import com.google.firebase.messaging.AndroidNotification;
+import com.google.firebase.messaging.ApnsConfig;
+import com.google.firebase.messaging.Aps;
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
+import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
+import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
 import com.google.firebase.messaging.SendResponse;
@@ -47,6 +52,15 @@ public class FcmService {
     // In-memory set — loaded from DB on startup, updated on each registration
     private final Set<String> partnerTokens = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
+    // The customer app lives in a different Firebase project (artrbilling24x7)
+    // from the partner app (sbcafe-8660c). FCM only accepts a token from
+    // credentials of the project that issued it, so customer pushes need
+    // their own FirebaseApp — sending them via the default (partner) app
+    // fails every token with SENDER_ID_MISMATCH.
+    private static final String CUSTOMER_APP_NAME = "customer";
+    private static final String CUSTOMER_SERVICE_ACCOUNT = "firebase-customer-service-account.json";
+    private FirebaseApp customerApp;
+
     @PostConstruct
     public void init() {
         try {
@@ -68,6 +82,7 @@ public class FcmService {
         } catch (Exception e) {
             log.error("[FCM] Failed to initialize Firebase: {}", e.getMessage());
         }
+        initCustomerApp();
 
         // Load every persisted partner token (one per device — owner's phone,
         // kitchen tablet, etc.) so notifications reach all of them even after
@@ -76,6 +91,23 @@ public class FcmService {
         persisted.forEach(t -> partnerTokens.add(t.getFcmToken()));
         if (!persisted.isEmpty()) {
             log.info("[FCM] Loaded {} persisted partner token(s) from DB", persisted.size());
+        }
+    }
+
+    private void initCustomerApp() {
+        try (InputStream serviceAccount = getClass().getClassLoader().getResourceAsStream(CUSTOMER_SERVICE_ACCOUNT)) {
+            if (serviceAccount == null) {
+                log.warn("[FCM] {} not found — customer push notifications disabled", CUSTOMER_SERVICE_ACCOUNT);
+                return;
+            }
+            FirebaseOptions options = FirebaseOptions.builder()
+                    .setCredentials(GoogleCredentials.fromStream(serviceAccount)
+                            .createScoped("https://www.googleapis.com/auth/firebase.messaging"))
+                    .build();
+            customerApp = FirebaseApp.initializeApp(options, CUSTOMER_APP_NAME);
+            log.info("[FCM] Customer Firebase app initialized (project: {})", options.getProjectId());
+        } catch (Exception e) {
+            log.error("[FCM] Failed to initialize customer Firebase app: {}", e.getMessage());
         }
     }
 
@@ -147,6 +179,10 @@ public class FcmService {
 
         int pushSent = sendPushToTokens(title, body, tokens);
         result.put("pushSentTo", pushSent);
+        result.put("pushTargeted", tokens.size());
+        if (customerApp == null) {
+            result.put("pushError", "Customer push not configured on server (" + CUSTOMER_SERVICE_ACCOUNT + " missing)");
+        }
 
         if (!includeSmsFallback) {
             result.put("smsSentTo", 0);
@@ -173,13 +209,15 @@ public class FcmService {
     }
 
     private int sendPushToTokens(String title, String body, List<String> tokens) {
-        if (FirebaseApp.getApps().isEmpty()) {
-            log.warn("[FCM] Firebase not initialized — skipping customer push");
+        if (customerApp == null) {
+            log.warn("[FCM] Customer Firebase app not initialized — skipping customer push");
             return 0;
         }
         if (tokens.isEmpty()) return 0;
 
+        FirebaseMessaging messaging = FirebaseMessaging.getInstance(customerApp);
         int sent = 0;
+        List<String> staleTokens = new ArrayList<>();
         // FCM multicast caps out at 500 tokens per call — chunk if needed.
         for (int i = 0; i < tokens.size(); i += 500) {
             List<String> chunk = tokens.subList(i, Math.min(i + 500, tokens.size()));
@@ -188,22 +226,38 @@ public class FcmService {
                     .setNotification(Notification.builder().setTitle(title).setBody(body).build())
                     .setAndroidConfig(AndroidConfig.builder()
                             .setPriority(AndroidConfig.Priority.HIGH)
+                            .setNotification(AndroidNotification.builder()
+                                    .setChannelId("promotions")
+                                    .setSound("default")
+                                    .build())
+                            .build())
+                    .setApnsConfig(ApnsConfig.builder()
+                            .setAps(Aps.builder().setSound("default").build())
                             .build())
                     .build();
             try {
-                BatchResponse response = FirebaseMessaging.getInstance().sendEachForMulticast(message);
+                BatchResponse response = messaging.sendEachForMulticast(message);
                 sent += response.getSuccessCount();
-                if (response.getFailureCount() > 0) {
-                    List<SendResponse> responses = response.getResponses();
-                    int failures = 0;
-                    for (SendResponse r : responses) {
-                        if (!r.isSuccessful()) failures++;
+                List<SendResponse> responses = response.getResponses();
+                for (int j = 0; j < responses.size(); j++) {
+                    SendResponse r = responses.get(j);
+                    if (r.isSuccessful()) continue;
+                    FirebaseMessagingException ex = r.getException();
+                    MessagingErrorCode code = ex != null ? ex.getMessagingErrorCode() : null;
+                    log.warn("[FCM] Customer push failed for token {}...: {} ({})",
+                            chunk.get(j).substring(0, Math.min(10, chunk.get(j).length())),
+                            code, ex != null ? ex.getMessage() : "unknown");
+                    if (code == MessagingErrorCode.UNREGISTERED || code == MessagingErrorCode.INVALID_ARGUMENT) {
+                        staleTokens.add(chunk.get(j));
                     }
-                    log.warn("[FCM] Broadcast chunk had {} failures (likely uninstalled/stale tokens)", failures);
                 }
             } catch (Exception e) {
                 log.error("[FCM] Broadcast chunk failed: {}", e.getMessage());
             }
+        }
+        if (!staleTokens.isEmpty()) {
+            customerTokenRepo.deleteByFcmTokenIn(staleTokens);
+            log.info("[FCM] Removed {} stale customer token(s)", staleTokens.size());
         }
         log.info("[FCM] Broadcast push sent to {}/{} customer devices", sent, tokens.size());
         return sent;
