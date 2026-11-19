@@ -14,4 +14,7 @@ public interface CustomerFcmTokenRepository extends JpaRepository<CustomerFcmTok
 
     @Transactional
     void deleteByFcmTokenIn(Collection<String> fcmTokens);
+
+    @Transactional
+    void deleteByMobileNumber(String mobileNumber);
 }

@@ -18,4 +18,8 @@ public interface CustomerAddressRepository extends JpaRepository<CustomerAddress
     @Modifying
     @Query("UPDATE CustomerAddress a SET a.isDefault = false WHERE a.mobileNumber = :mobile")
     void clearDefaultForMobile(@Param("mobile") String mobileNumber);
+
+    @Modifying
+    @Query("DELETE FROM CustomerAddress a WHERE a.mobileNumber = :mobile")
+    int deleteAllForMobile(@Param("mobile") String mobileNumber);
 }

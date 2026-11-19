@@ -3,6 +3,7 @@ package com.swadmahal.controller;
 import com.swadmahal.model.Customer;
 import com.swadmahal.repository.CustomerRepository;
 import com.swadmahal.service.CustomerJwtService;
+import com.swadmahal.service.AccountDeletionService;
 import com.swadmahal.service.FcmService;
 import com.swadmahal.service.RiderOtpService;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class AuthController {
     private final CustomerRepository customerRepository;
     private final CustomerJwtService customerJwtService;
     private final FcmService         fcmService;
+    private final AccountDeletionService accountDeletionService;
 
     @PostMapping("/otp/send")
     public ResponseEntity<Map<String, Object>> sendOtp(@RequestParam String phone) {
@@ -115,5 +117,25 @@ public class AuthController {
         customerRepository.save(customer);
         log.info("[Auth] Customer {} name set: {}", customerId, name.trim());
         return ResponseEntity.ok(Map.of("success", true, "name", customer.getName()));
+    }
+
+    /**
+     * Deletes the calling customer's account. The customer is taken from
+     * their JWT, never from the URL, so nobody can delete someone else.
+     * DELETE /v1/api/auth/customer/me  (Authorization: Bearer <token>)
+     */
+    @DeleteMapping("/customer/me")
+    public ResponseEntity<Map<String, Object>> deleteMyAccount(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        String token = authorization != null && authorization.startsWith("Bearer ")
+                ? authorization.substring(7) : null;
+        Long customerId = token != null ? customerJwtService.validateAndGetCustomerId(token) : null;
+        if (customerId == null) {
+            return ResponseEntity.status(401).body(Map.of("success", false, "message", "Please log in again"));
+        }
+        if (!accountDeletionService.deleteCustomer(customerId)) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(Map.of("success", true));
     }
 }

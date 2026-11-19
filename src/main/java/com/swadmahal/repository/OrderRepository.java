@@ -86,4 +86,11 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                            @Param("riderName") String riderName,
                            @Param("riderPhone") String riderPhone,
                            @Param("now") LocalDateTime now);
+
+    /** Account deletion: strip personal data but keep the order for sales records. */
+    @Modifying
+    @Query("UPDATE Order o SET o.mobileNumber = :placeholder, o.customerName = 'Deleted user', " +
+           "o.deliveryAddress = '[deleted]', o.deliveryLatitude = NULL, o.deliveryLongitude = NULL " +
+           "WHERE o.mobileNumber = :mobile")
+    int anonymiseForMobile(@Param("mobile") String mobileNumber, @Param("placeholder") String placeholder);
 }
