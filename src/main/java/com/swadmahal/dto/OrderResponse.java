@@ -15,6 +15,8 @@ public class OrderResponse {
     private Integer tableNumber;
     private Double orderAmount;
     private Double deliveryFee;
+    private Double deliveryCharge;
+    private Double deliveryDistanceKm;
     private String orderStatus;
     private String orderDate;
     private String customerName;
@@ -43,6 +45,8 @@ public class OrderResponse {
         res.setTableNumber(order.getTableNumber());
         res.setOrderAmount(order.getOrderAmount());
         res.setDeliveryFee(order.getDeliveryFee());
+        res.setDeliveryCharge(order.getDeliveryCharge());
+        res.setDeliveryDistanceKm(order.getDeliveryDistanceKm());
         res.setOrderStatus(order.getOrderStatus().name());
         res.setOrderDate(order.getOrderDate() != null ? order.getOrderDate().format(FORMATTER) : null);
         res.setCustomerName(order.getCustomerName());

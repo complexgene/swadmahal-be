@@ -38,6 +38,7 @@ public class OrderService {
     private final MenuItemRepository menuItemRepo;
     private final PromoCodeRepository promoCodeRepo;
     private final RestTemplate restTemplate;
+    private final DeliveryChargeService deliveryChargeService;
 
     private static final long RIDER_BROADCAST_BASE_DELAY_SECONDS = 120;
 
@@ -92,6 +93,18 @@ public class OrderService {
             order.setDeliveryAddress(request.getDeliveryAddress());
             order.setDeliveryLatitude(request.getDeliveryLatitude());
             order.setDeliveryLongitude(request.getDeliveryLongitude());
+            // Distance-based customer delivery charge — always computed here,
+            // never taken from the client. Addresses without a pinned
+            // location can't be measured, so they aren't charged.
+            if (request.getDeliveryLatitude() != null && request.getDeliveryLongitude() != null) {
+                DeliveryChargeService.Quote quote = deliveryChargeService.quote(
+                        request.getDeliveryLatitude(), request.getDeliveryLongitude());
+                order.setDeliveryDistanceKm(quote.distanceKm());
+                order.setDeliveryCharge(quote.deliveryCharge());
+            } else {
+                order.setDeliveryCharge(0.0);
+                log.warn("Order has no delivery coordinates — delivery charge set to 0");
+            }
             order.setRestaurantName(request.getRestaurantName() != null ? request.getRestaurantName() : defaultRestaurantName);
             order.setRestaurantAddress(request.getRestaurantAddress() != null ? request.getRestaurantAddress() : defaultRestaurantAddress);
             order.setPickupLatitude(request.getPickupLatitude() != null ? request.getPickupLatitude() : defaultPickupLatitude);

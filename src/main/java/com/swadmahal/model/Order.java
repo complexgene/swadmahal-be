@@ -58,6 +58,14 @@ public class Order {
     @Column(name = "delivery_fee")
     private Double deliveryFee;
 
+    /** What the customer pays for delivery (distance-based) — not the rider payout above. */
+    @Column(name = "delivery_charge")
+    private Double deliveryCharge;
+
+    /** Straight-line km from the outlet to the delivery address, rounded to 0.1. */
+    @Column(name = "delivery_distance_km")
+    private Double deliveryDistanceKm;
+
     @Column(name = "delivery_address", nullable = false, columnDefinition = "TEXT")
     private String deliveryAddress;
 
