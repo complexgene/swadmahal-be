@@ -195,7 +195,15 @@ public class OrderController {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", status.name() + " can only be set by the rider backend, not manually"));
         }
-        orderService.updateStatus(orderId, status, null, null, null);
+        if (status == OrderStatus.CANCELLED) {
+            try {
+                orderService.cancelByRestaurant(orderId, body.get("reason"));
+            } catch (IllegalStateException e) {
+                return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+            }
+        } else {
+            orderService.updateStatus(orderId, status, null, null, null);
+        }
         return ResponseEntity.ok(Map.of("updated", orderId, "status", status.name()));
     }
 }

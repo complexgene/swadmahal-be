@@ -208,6 +208,24 @@ public class FcmService {
         return result;
     }
 
+    /**
+     * Notifies one customer (by mobile number) — push if they have the app
+     * registered, SMS otherwise (SMS only actually sends if Twilio is on).
+     * Best-effort: never throws.
+     *
+     * @return true if the push or SMS was accepted for delivery
+     */
+    public boolean notifyCustomer(String mobileNumber, String title, String body) {
+        if (mobileNumber == null || mobileNumber.isBlank()) return false;
+        String token = customerTokenRepo.findByMobileNumber(mobileNumber)
+                .map(CustomerFcmToken::getFcmToken)
+                .orElse(null);
+        if (token != null && sendPushToTokens(title, body, List.of(token)) > 0) {
+            return true;
+        }
+        return smsService.sendSms(mobileNumber, title + " - " + body);
+    }
+
     private int sendPushToTokens(String title, String body, List<String> tokens) {
         if (customerApp == null) {
             log.warn("[FCM] Customer Firebase app not initialized — skipping customer push");

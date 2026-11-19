@@ -371,6 +371,36 @@ public class OrderService {
         log.info("Order {} cancelled by customer within cancel window", orderId);
     }
 
+    /**
+     * Restaurant-initiated cancellation from the partner app. Unlike the
+     * customer path there's no time window, but completed orders can't be
+     * cancelled. For ONLINE orders the customer is told (push, SMS
+     * fallback) — dine-in customers are at the table and hear it from staff.
+     */
+    @Transactional
+    public void cancelByRestaurant(String orderId, String reason) {
+        Order order = orderRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+
+        if (order.getOrderStatus() == OrderStatus.CANCELLED) {
+            throw new IllegalStateException("Order already cancelled");
+        }
+        if (order.getOrderStatus() == OrderStatus.DELIVERED || order.getOrderStatus() == OrderStatus.SERVED) {
+            throw new IllegalStateException("Order already completed — cannot cancel");
+        }
+
+        updateStatus(orderId, OrderStatus.CANCELLED, null, null, null);
+        log.info("Order {} cancelled by restaurant (reason: {})", orderId, reason);
+
+        if (order.getOrderType() == OrderType.ONLINE) {
+            String body = "Sorry, your order " + orderId + " has been cancelled by the restaurant"
+                    + (reason != null && !reason.isBlank() ? ": " + reason.trim() : ".")
+                    + " If you paid online, the amount will be refunded.";
+            boolean notified = fcmService.notifyCustomer(order.getMobileNumber(), "Order cancelled", body);
+            log.info("Order {} cancellation — customer {} notified: {}", orderId, order.getMobileNumber(), notified);
+        }
+    }
+
     @Transactional
     public void updateInstructions(String orderId, String instructions) {
         Order order = orderRepository.findByOrderId(orderId)
