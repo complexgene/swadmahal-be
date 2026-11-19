@@ -17,10 +17,10 @@ public class DeliveryChargeService {
 
     private static final double EARTH_RADIUS_KM = 6371.0;
 
-    @Value("${restaurant.pickup.latitude:22.89}")
+    @Value("${restaurant.pickup.latitude:22.8875596}")
     private double outletLatitude;
 
-    @Value("${restaurant.pickup.longitude:88.02}")
+    @Value("${restaurant.pickup.longitude:88.0001278}")
     private double outletLongitude;
 
     @Value("${delivery.free-km:3}")

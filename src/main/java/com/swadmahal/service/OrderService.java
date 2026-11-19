@@ -48,10 +48,10 @@ public class OrderService {
     @Value("${restaurant.address:Swadmahal, Kolkata}")
     private String defaultRestaurantAddress;
 
-    @Value("${restaurant.pickup.latitude:22.89}")
+    @Value("${restaurant.pickup.latitude:22.8875596}")
     private Double defaultPickupLatitude;
 
-    @Value("${restaurant.pickup.longitude:88.02}")
+    @Value("${restaurant.pickup.longitude:88.0001278}")
     private Double defaultPickupLongitude;
 
     @Value("${rider.backend.url}")
