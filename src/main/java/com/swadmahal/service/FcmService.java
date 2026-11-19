@@ -62,6 +62,12 @@ public class FcmService {
     private static final String CUSTOMER_SERVICE_ACCOUNT = "firebase-customer-service-account.json";
     private FirebaseApp customerApp;
 
+    // Fallback when there's no customer key file: send to this project using
+    // the default (partner) service account, which must be granted
+    // "Firebase Cloud Messaging API Admin" on it.
+    @org.springframework.beans.factory.annotation.Value("${fcm.customer.project-id:}")
+    private String customerProjectId;
+
     @PostConstruct
     public void init() {
         try {
@@ -96,17 +102,29 @@ public class FcmService {
     }
 
     private void initCustomerApp() {
-        try (InputStream serviceAccount = getClass().getClassLoader().getResourceAsStream(CUSTOMER_SERVICE_ACCOUNT)) {
-            if (serviceAccount == null) {
-                log.warn("[FCM] {} not found — customer push notifications disabled", CUSTOMER_SERVICE_ACCOUNT);
+        String keyFile = CUSTOMER_SERVICE_ACCOUNT;
+        if (getClass().getClassLoader().getResource(CUSTOMER_SERVICE_ACCOUNT) == null) {
+            if (customerProjectId == null || customerProjectId.isBlank()) {
+                log.warn("[FCM] {} not found and fcm.customer.project-id unset — customer push notifications disabled",
+                        CUSTOMER_SERVICE_ACCOUNT);
                 return;
             }
-            FirebaseOptions options = FirebaseOptions.builder()
+            keyFile = "firebase-service-account.json";
+        }
+        try (InputStream serviceAccount = getClass().getClassLoader().getResourceAsStream(keyFile)) {
+            if (serviceAccount == null) {
+                log.warn("[FCM] {} not found — customer push notifications disabled", keyFile);
+                return;
+            }
+            FirebaseOptions.Builder options = FirebaseOptions.builder()
                     .setCredentials(GoogleCredentials.fromStream(serviceAccount)
-                            .createScoped("https://www.googleapis.com/auth/firebase.messaging"))
-                    .build();
-            customerApp = FirebaseApp.initializeApp(options, CUSTOMER_APP_NAME);
-            log.info("[FCM] Customer Firebase app initialized (project: {})", options.getProjectId());
+                            .createScoped("https://www.googleapis.com/auth/firebase.messaging"));
+            if (customerProjectId != null && !customerProjectId.isBlank()) {
+                options.setProjectId(customerProjectId);
+            }
+            customerApp = FirebaseApp.initializeApp(options.build(), CUSTOMER_APP_NAME);
+            log.info("[FCM] Customer Firebase app initialized (project: {}, key: {})",
+                    customerApp.getOptions().getProjectId(), keyFile);
         } catch (Exception e) {
             log.error("[FCM] Failed to initialize customer Firebase app: {}", e.getMessage());
         }
