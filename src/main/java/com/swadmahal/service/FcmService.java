@@ -7,6 +7,7 @@ import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.ApnsConfig;
 import com.google.firebase.messaging.Aps;
+import com.google.firebase.messaging.ApsAlert;
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
@@ -310,6 +311,19 @@ public class FcmService {
                 if (title != null) builder.putData("title", title);
                 if (body  != null) builder.putData("body",  body);
                 builder.putData("muted", muted ? "true" : "false");
+                // iOS has no equivalent of the Android data-message service, so
+                // a data-only push never surfaces on an iPhone/iPad while the
+                // app is backgrounded. Give APNs a visible alert for alerts and
+                // reminders (Android ignores the APNs block entirely).
+                if (title != null && !"silence".equals(type)) {
+                    Aps.Builder aps = Aps.builder()
+                            .setAlert(ApsAlert.builder().setTitle(title).setBody(body != null ? body : "").build());
+                    if (!muted) aps.setSound("default");
+                    builder.setApnsConfig(ApnsConfig.builder()
+                            .putHeader("apns-priority", "10")
+                            .setAps(aps.build())
+                            .build());
+                }
                 String response = FirebaseMessaging.getInstance().send(builder.build());
                 log.info("[FCM] Sent type={} → {} ({})", type, token.substring(0, 10) + "...", response);
             } catch (Exception e) {
