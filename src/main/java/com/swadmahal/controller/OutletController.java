@@ -2,7 +2,7 @@ package com.swadmahal.controller;
 
 import com.swadmahal.model.MenuConfig;
 import com.swadmahal.service.CustomerJwtService;
-import com.swadmahal.service.OtpService;
+import com.swadmahal.service.RiderOtpService;
 import com.swadmahal.service.OutletService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +29,7 @@ public class OutletController {
             @RequestHeader(value = "Authorization", required = false) String authorization) {
         String phone = authorization != null && authorization.startsWith("Bearer ")
                 ? customerJwtService.validateAndGetPhone(authorization.substring(7)) : null;
-        return ResponseEntity.ok(outletService.status(OtpService.REVIEWER_PHONE.equals(phone)));
+        return ResponseEntity.ok(outletService.status(RiderOtpService.REVIEWER_PHONE.equals(phone)));
     }
 
     @PatchMapping("/settings")

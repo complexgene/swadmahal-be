@@ -2,7 +2,7 @@ package com.swadmahal.controller;
 
 import com.swadmahal.service.CustomerJwtService;
 import com.swadmahal.service.DeliveryChargeService;
-import com.swadmahal.service.OtpService;
+import com.swadmahal.service.RiderOtpService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +26,6 @@ public class DeliveryController {
             @RequestHeader(value = "Authorization", required = false) String authorization) {
         String phone = authorization != null && authorization.startsWith("Bearer ")
                 ? customerJwtService.validateAndGetPhone(authorization.substring(7)) : null;
-        return ResponseEntity.ok(deliveryChargeService.quote(lat, lng, OtpService.REVIEWER_PHONE.equals(phone)));
+        return ResponseEntity.ok(deliveryChargeService.quote(lat, lng, RiderOtpService.REVIEWER_PHONE.equals(phone)));
     }
 }

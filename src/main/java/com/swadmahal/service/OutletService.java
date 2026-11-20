@@ -36,7 +36,7 @@ public class OutletService {
 
     /** The App Store reviewer may be testing at 3 AM IST — never lock them out. */
     public boolean isOpenFor(String mobileNumber) {
-        return OtpService.REVIEWER_PHONE.equals(mobileNumber) || isOpenNow();
+        return RiderOtpService.REVIEWER_PHONE.equals(mobileNumber) || isOpenNow();
     }
 
     static boolean isOpenAt(MenuConfig cfg, LocalTime now) {

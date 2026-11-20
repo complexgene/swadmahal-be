@@ -71,7 +71,7 @@ public class OrderService {
 
         OrderType orderType = request.getOrderType() != null ? request.getOrderType() : OrderType.ONLINE;
         boolean isDineIn = orderType == OrderType.DINE_IN;
-        boolean reviewer = OtpService.REVIEWER_PHONE.equals(request.getMobileNumber());
+        boolean reviewer = RiderOtpService.REVIEWER_PHONE.equals(request.getMobileNumber());
         if (!isDineIn && !outletService.isOpenFor(request.getMobileNumber())) {
             throw new IllegalStateException(outletService.closedMessage());
         }
