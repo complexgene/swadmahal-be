@@ -74,6 +74,16 @@ public class CustomerJwtService {
      * @param token the raw JWT string (without "Bearer " prefix)
      * @return customerId, or null if token is invalid / expired
      */
+    /** Phone number from a valid customer token, or null. */
+    public String validateAndGetPhone(String token) {
+        try {
+            Object phone = parseClaims(token).get(CLAIM_PHONE);
+            return phone != null ? phone.toString() : null;
+        } catch (JwtException | IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     public Long validateAndGetCustomerId(String token) {
         try {
             Claims claims = parseClaims(token);

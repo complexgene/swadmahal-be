@@ -29,6 +29,9 @@ public class OrderController {
             return ResponseEntity.ok(Map.of("orderId", orderId));
         } catch (SecurityException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            // Outlet closed / address out of delivery range — shown to the customer as-is.
+            return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
         }
     }
 

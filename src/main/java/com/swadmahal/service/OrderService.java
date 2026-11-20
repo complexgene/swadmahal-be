@@ -39,6 +39,7 @@ public class OrderService {
     private final PromoCodeRepository promoCodeRepo;
     private final RestTemplate restTemplate;
     private final DeliveryChargeService deliveryChargeService;
+    private final OutletService outletService;
 
     private static final long RIDER_BROADCAST_BASE_DELAY_SECONDS = 120;
 
@@ -70,6 +71,10 @@ public class OrderService {
 
         OrderType orderType = request.getOrderType() != null ? request.getOrderType() : OrderType.ONLINE;
         boolean isDineIn = orderType == OrderType.DINE_IN;
+        boolean reviewer = OtpService.REVIEWER_PHONE.equals(request.getMobileNumber());
+        if (!isDineIn && !outletService.isOpenFor(request.getMobileNumber())) {
+            throw new IllegalStateException(outletService.closedMessage());
+        }
 
         Order order = new Order();
         order.setOrderId(orderId);
@@ -98,7 +103,10 @@ public class OrderService {
             // location can't be measured, so they aren't charged.
             if (request.getDeliveryLatitude() != null && request.getDeliveryLongitude() != null) {
                 DeliveryChargeService.Quote quote = deliveryChargeService.quote(
-                        request.getDeliveryLatitude(), request.getDeliveryLongitude());
+                        request.getDeliveryLatitude(), request.getDeliveryLongitude(), reviewer);
+                if (!quote.serviceable()) {
+                    throw new IllegalStateException(deliveryChargeService.notServiceableMessage());
+                }
                 order.setDeliveryDistanceKm(quote.distanceKm());
                 order.setDeliveryCharge(quote.deliveryCharge());
             } else {

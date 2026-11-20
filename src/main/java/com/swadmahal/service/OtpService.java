@@ -25,7 +25,8 @@ public class OtpService {
 
     // Google Play reviewer test account — lets reviewers log in without a real
     // Indian SIM to receive SMS. Never routes to MSG91 for this number.
-    private static final String REVIEWER_PHONE = "9999999999";
+    /** Also exempts the reviewer from outlet hours and the delivery radius. */
+    public static final String REVIEWER_PHONE = "9999999999";
     private static final String REVIEWER_OTP = "123456";
 
     @Value("${msg91.auth-key}")

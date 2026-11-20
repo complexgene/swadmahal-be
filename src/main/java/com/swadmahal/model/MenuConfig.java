@@ -105,6 +105,21 @@ public class MenuConfig {
     @Column(name = "announcement_enabled", nullable = false)
     private boolean announcementEnabled = true;
 
+    /** Daily opening time, IST, "HH:mm". Online orders are accepted from here... */
+    @Column(name = "outlet_open_time", nullable = false, columnDefinition = "VARCHAR(5) DEFAULT '11:30'")
+    private String outletOpenTime = "11:30";
+
+    /** ...until here (IST, "HH:mm"). */
+    @Column(name = "outlet_close_time", nullable = false, columnDefinition = "VARCHAR(5) DEFAULT '23:00'")
+    private String outletCloseTime = "23:00";
+
+    /**
+     * AUTO = follow the daily hours above; OPEN / CLOSED = manual override
+     * from the partner app (e.g. closing early for a holiday).
+     */
+    @Column(name = "outlet_mode", nullable = false, columnDefinition = "VARCHAR(10) DEFAULT 'AUTO'")
+    private String outletMode = "AUTO";
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;

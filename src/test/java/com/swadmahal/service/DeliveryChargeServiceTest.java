@@ -13,6 +13,7 @@ class DeliveryChargeServiceTest {
         ReflectionTestUtils.setField(s, "outletLongitude", 88.02);
         ReflectionTestUtils.setField(s, "freeKm", 3.0);
         ReflectionTestUtils.setField(s, "perKmRate", 8.0);
+        ReflectionTestUtils.setField(s, "maxKm", 15.0);
         return s;
     }
 
@@ -36,5 +37,21 @@ class DeliveryChargeServiceTest {
         DeliveryChargeService.Quote q = service().quote(22.935, 88.02);
         assertEquals(5.0, q.distanceKm());
         assertEquals(16.0, q.deliveryCharge());
+    }
+
+    @Test
+    void beyondMaxRadiusIsNotServiceable() {
+        // ~20 km north of the outlet
+        DeliveryChargeService.Quote q = service().quote(23.07, 88.02);
+        assertEquals(false, q.serviceable());
+        assertEquals(0.0, q.deliveryCharge());
+    }
+
+    @Test
+    void reviewerIsAlwaysServiceableAndFree() {
+        // New York
+        DeliveryChargeService.Quote q = service().quote(40.71, -74.0, true);
+        assertEquals(true, q.serviceable());
+        assertEquals(0.0, q.deliveryCharge());
     }
 }

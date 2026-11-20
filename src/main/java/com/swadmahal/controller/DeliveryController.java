@@ -1,6 +1,8 @@
 package com.swadmahal.controller;
 
+import com.swadmahal.service.CustomerJwtService;
 import com.swadmahal.service.DeliveryChargeService;
+import com.swadmahal.service.OtpService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,9 +18,14 @@ import org.springframework.web.bind.annotation.*;
 public class DeliveryController {
 
     private final DeliveryChargeService deliveryChargeService;
+    private final CustomerJwtService customerJwtService;
 
     @GetMapping("/quote")
-    public ResponseEntity<DeliveryChargeService.Quote> quote(@RequestParam double lat, @RequestParam double lng) {
-        return ResponseEntity.ok(deliveryChargeService.quote(lat, lng));
+    public ResponseEntity<DeliveryChargeService.Quote> quote(
+            @RequestParam double lat, @RequestParam double lng,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        String phone = authorization != null && authorization.startsWith("Bearer ")
+                ? customerJwtService.validateAndGetPhone(authorization.substring(7)) : null;
+        return ResponseEntity.ok(deliveryChargeService.quote(lat, lng, OtpService.REVIEWER_PHONE.equals(phone)));
     }
 }

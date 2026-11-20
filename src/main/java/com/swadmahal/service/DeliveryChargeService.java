@@ -29,12 +29,32 @@ public class DeliveryChargeService {
     @Value("${delivery.per-km-rate:8}")
     private double perKmRate;
 
-    public record Quote(double distanceKm, double deliveryCharge, double freeKm, double perKmRate) {}
+    @Value("${delivery.max-km:15}")
+    private double maxKm;
+
+    public record Quote(double distanceKm, double deliveryCharge, double freeKm, double perKmRate,
+                        double maxKm, boolean serviceable) {}
 
     public Quote quote(double customerLatitude, double customerLongitude) {
+        return quote(customerLatitude, customerLongitude, false);
+    }
+
+    /**
+     * @param reviewer the App Store reviewer (often in the US) gets a free,
+     *                 serviceable quote so they can complete the order flow.
+     */
+    public Quote quote(double customerLatitude, double customerLongitude, boolean reviewer) {
         double km = distanceKm(outletLatitude, outletLongitude, customerLatitude, customerLongitude);
         double roundedKm = Math.round(km * 10) / 10.0;
-        return new Quote(roundedKm, chargeFor(roundedKm), freeKm, perKmRate);
+        if (reviewer) {
+            return new Quote(roundedKm, 0.0, freeKm, perKmRate, maxKm, true);
+        }
+        boolean serviceable = roundedKm <= maxKm;
+        return new Quote(roundedKm, serviceable ? chargeFor(roundedKm) : 0.0, freeKm, perKmRate, maxKm, serviceable);
+    }
+
+    public String notServiceableMessage() {
+        return "Sorry, we only deliver within " + (int) maxKm + " km of our outlet in Tarakeswar.";
     }
 
     double chargeFor(double km) {
