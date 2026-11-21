@@ -87,6 +87,18 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                            @Param("riderPhone") String riderPhone,
                            @Param("now") LocalDateTime now);
 
+    /**
+     * Online orders have no per-item kitchen taps, so their items follow the
+     * order: READY / PICKED_UP → items READY, DELIVERED → items SERVED.
+     * Never moves an item backwards (SERVED stays SERVED).
+     */
+    @Modifying
+    @Query(value = "UPDATE order_items SET item_status = :itemStatus " +
+           "WHERE order_id = :orderId AND item_status <> 'SERVED'",
+           nativeQuery = true)
+    int updateItemStatusForOrder(@Param("orderId") String orderId,
+                                 @Param("itemStatus") String itemStatus);
+
     /** Account deletion: strip personal data but keep the order for sales records. */
     @Modifying
     @Query("UPDATE Order o SET o.mobileNumber = :placeholder, o.customerName = 'Deleted user', " +

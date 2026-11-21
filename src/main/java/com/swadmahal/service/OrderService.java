@@ -127,7 +127,8 @@ public class OrderService {
             item.setProductName(req.getProductName());
             item.setQuantity(req.getQuantity());
             item.setItemStatus("NEW");
-            item.setDeliveryType(req.getDeliveryType() != null && req.getDeliveryType().equals("PARCEL") ? "PARCEL" : "TABLE");
+            // Online orders always leave as a parcel; dine-in items can be TABLE or PARCEL
+            item.setDeliveryType(!isDineIn || "PARCEL".equals(req.getDeliveryType()) ? "PARCEL" : "TABLE");
 
             // Use DB price if available — ignore client-supplied price to prevent tampering
             Integer dbPrice = menuService.effectivePrice(req.getProductId());
@@ -344,6 +345,15 @@ public class OrderService {
         // didn't act on it) needs to stop immediately, not just on that device.
         if (status == OrderStatus.PREPARING || status == OrderStatus.ASSIGNED || status == OrderStatus.CANCELLED) {
             fcmService.silenceAll();
+        }
+
+        if (status == OrderStatus.READY || status == OrderStatus.PICKED_UP || status == OrderStatus.DELIVERED) {
+            orderRepository.findByOrderId(orderId).ifPresent(order -> {
+                if (order.getOrderType() == OrderType.ONLINE) {
+                    orderRepository.updateItemStatusForOrder(orderId,
+                            status == OrderStatus.DELIVERED ? "SERVED" : "READY");
+                }
+            });
         }
 
         // Kitchen marked the order ready — if it's a quick item (e.g. biryani)
