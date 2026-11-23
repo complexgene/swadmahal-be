@@ -19,6 +19,7 @@ import com.swadmahal.repository.OrderRepository;
 import com.swadmahal.repository.StaffAttendanceRepository;
 import com.swadmahal.repository.StaffLedgerEntryRepository;
 import com.swadmahal.repository.StaffMemberRepository;
+import com.swadmahal.service.DailyPnlSummaryService;
 import com.swadmahal.service.FcmService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,7 @@ import java.util.stream.Collectors;
 public class AuditController {
 
     private final AuditPurchaseRepository purchaseRepo;
+    private final DailyPnlSummaryService dailyPnlSummaryService;
     private final DailySalesRepository salesRepo;
     private final OrderRepository orderRepo;
     private final CustomerRepository customerRepo;
@@ -105,6 +107,19 @@ public class AuditController {
      * GET /v1/audit/report?month=2026-07
      * Returns daily breakdown: purchases + sales + P&L
      */
+    /**
+     * GET /v1/audit/daily-summary?date=2026-11-22 — preview of the 11 AM push
+     * (defaults to yesterday, IST). Read-only; sends nothing.
+     */
+    @GetMapping("/daily-summary")
+    public ResponseEntity<DailyPnlSummaryService.Summary> dailySummary(
+            @RequestParam(required = false) String date) {
+        LocalDate day = date == null || date.isBlank()
+                ? LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")).minusDays(1)
+                : LocalDate.parse(date);
+        return ResponseEntity.ok(dailyPnlSummaryService.summarize(day));
+    }
+
     @GetMapping("/report")
     public ResponseEntity<List<Map<String, Object>>> getReport(
             @RequestParam(defaultValue = "") String month) {

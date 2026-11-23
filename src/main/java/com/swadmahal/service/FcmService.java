@@ -169,6 +169,18 @@ public class FcmService {
         sendDataToAll("reminder", title, body, muted);
     }
 
+    /**
+     * Morning P&L summary: a single chime like a reminder, and tapping it opens
+     * Analytics → Profit/Loss in the partner app.
+     */
+    public void sendSummaryToPartner(String title, String body) {
+        boolean muted = menuConfigRepo.findById(1)
+            .map(cfg -> cfg.getNotificationsPausedUntil() != null && LocalDateTime.now().isBefore(cfg.getNotificationsPausedUntil()))
+            .orElse(false);
+        log.info("[FCM] Sending P&L summary (muted={})", muted);
+        sendDataToAll("summary", title, body, muted);
+    }
+
     /** Sends a SILENCE command to all partner devices — stops the alert sound on every device. */
     public void silenceAll() {
         sendDataToAll("silence", null, null);
