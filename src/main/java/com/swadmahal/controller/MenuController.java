@@ -201,39 +201,53 @@ public class MenuController {
     /**
      * Returns the minimum required customer app version.
      * GET /v1/menu/config/customer-app-version
-     * Response: { "minCustomerVersion": "1.0.2", "customerApkUrl": "https://..." }
+     * Response: { "minCustomerVersion": "1.0.2", "customerApkUrl": "https://...",
+     *             "minCustomerIosVersion": "1.0.26", "customerIosUpdateUrl": "https://apps.apple.com/..." }
+     * The iOS pair is "" when not set; iPhones are only gated when both are set.
      */
     @GetMapping("/config/customer-app-version")
     public ResponseEntity<Map<String, String>> getCustomerAppVersion() {
         MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(MenuConfig::new);
-        String apkUrl = cfg.getCustomerApkUrl() != null ? cfg.getCustomerApkUrl() : "";
-        return ResponseEntity.ok(Map.of(
-            "minCustomerVersion", cfg.getMinCustomerVersion(),
-            "customerApkUrl", apkUrl
-        ));
+        return ResponseEntity.ok(customerVersionBody(cfg));
     }
 
     /**
-     * Update the minimum required customer app version and/or APK download URL.
+     * Update the minimum required customer app version and/or update links.
      * PATCH /v1/menu/config/customer-app-version
-     * Body: { "minCustomerVersion": "1.0.2", "customerApkUrl": "https://sastabazaarcafe.in/app/swadmahal.apk" }
+     * Body (all optional): { "minCustomerVersion": "1.0.2", "customerApkUrl": "https://sastabazaarcafe.in/app/swadmahal.apk",
+     *                        "minCustomerIosVersion": "1.0.26", "customerIosUpdateUrl": "https://apps.apple.com/..." }
+     * An empty minCustomerIosVersion or customerIosUpdateUrl switches the iPhone gate off.
      */
     @PatchMapping("/config/customer-app-version")
     public ResponseEntity<Map<String, String>> setCustomerAppVersion(@RequestBody Map<String, String> body) {
         String version = body.get("minCustomerVersion");
         String apkUrl  = body.get("customerApkUrl");
+        String iosVersion = body.get("minCustomerIosVersion");
+        String iosUrl = body.get("customerIosUpdateUrl");
         if (version != null && !version.matches("\\d+\\.\\d+\\.\\d+")) {
+            return ResponseEntity.badRequest().build();
+        }
+        if (iosVersion != null && !iosVersion.isEmpty() && !iosVersion.matches("\\d+\\.\\d+\\.\\d+")) {
             return ResponseEntity.badRequest().build();
         }
         MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(() -> { MenuConfig c = new MenuConfig(); return menuConfigRepo.save(c); });
         if (version != null) cfg.setMinCustomerVersion(version);
         if (apkUrl  != null) cfg.setCustomerApkUrl(apkUrl);
+        if (iosVersion != null) cfg.setMinCustomerIosVersion(iosVersion.isEmpty() ? null : iosVersion);
+        if (iosUrl != null) cfg.setCustomerIosUpdateUrl(iosUrl.isBlank() ? null : iosUrl.trim());
         menuConfigRepo.save(cfg);
-        log.info("[AppVersion] customer updated — version={}, apkUrl={}", cfg.getMinCustomerVersion(), cfg.getCustomerApkUrl());
-        return ResponseEntity.ok(Map.of(
+        log.info("[AppVersion] customer updated — version={}, apkUrl={}, ios={} ({})", cfg.getMinCustomerVersion(),
+                cfg.getCustomerApkUrl(), cfg.getMinCustomerIosVersion(), cfg.getCustomerIosUpdateUrl());
+        return ResponseEntity.ok(customerVersionBody(cfg));
+    }
+
+    private static Map<String, String> customerVersionBody(MenuConfig cfg) {
+        return Map.of(
             "minCustomerVersion", cfg.getMinCustomerVersion(),
-            "customerApkUrl", cfg.getCustomerApkUrl() != null ? cfg.getCustomerApkUrl() : ""
-        ));
+            "customerApkUrl", cfg.getCustomerApkUrl() != null ? cfg.getCustomerApkUrl() : "",
+            "minCustomerIosVersion", cfg.getMinCustomerIosVersion() != null ? cfg.getMinCustomerIosVersion() : "",
+            "customerIosUpdateUrl", cfg.getCustomerIosUpdateUrl() != null ? cfg.getCustomerIosUpdateUrl() : ""
+        );
     }
 
     // ── Admin — add new item ──────────────────────────────────────────────────

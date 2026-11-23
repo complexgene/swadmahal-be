@@ -109,6 +109,18 @@ public class MenuConfig {
     @Column(name = "customer_apk_url", length = 512)
     private String customerApkUrl;
 
+    /**
+     * iPhone equivalent of minCustomerVersion. iPhones are only gated when
+     * this AND customerIosUpdateUrl are set — otherwise there's nowhere to
+     * send them (e.g. while the App Store listing is still in review).
+     */
+    @Column(name = "min_customer_ios_version", length = 20)
+    private String minCustomerIosVersion;
+
+    /** App Store (or public TestFlight) link the iPhone update screen opens. */
+    @Column(name = "customer_ios_update_url", length = 512)
+    private String customerIosUpdateUrl;
+
     /** Whether the first-order discount promo is currently active. */
     @Column(name = "first_order_discount_enabled", nullable = false)
     private boolean firstOrderDiscountEnabled = true;
