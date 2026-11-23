@@ -14,9 +14,9 @@ import org.springframework.stereotype.Service;
  * from the partner app.
  *
  * The rider's payout (Order.deliveryFee) is separate and never reduced by
- * customer promos: {@code rider.base-fee} covers the first
- * {@code rider.base-km} km, then {@code rider.per-km-rate} rupees for each
- * started km beyond (e.g. 6.6 km → ₹30 + 4 × ₹8 = ₹62).
+ * customer promos: {@code riderBaseFee} covers the first {@code riderBaseKm}
+ * km, then {@code riderPerKmRate} rupees for each started km beyond (e.g. at
+ * ₹30 / 3 km / ₹8: 6.6 km → ₹30 + 4 × ₹8 = ₹62). Also set from the partner app.
  */
 @Service
 @RequiredArgsConstructor
@@ -35,19 +35,13 @@ public class DeliveryChargeService {
     @Value("${delivery.max-km:15}")
     private double maxKm;
 
-    @Value("${rider.base-fee:30}")
-    private double riderBaseFee;
-
-    @Value("${rider.base-km:3}")
-    private double riderBaseKm;
-
-    @Value("${rider.per-km-rate:8}")
-    private double riderPerKmRate;
 
     public record Quote(double distanceKm, double deliveryCharge, double freeKm, double perKmRate,
                         double maxKm, boolean serviceable, boolean chargeEnabled) {}
 
     public record Settings(boolean enabled, double freeKm, int perKmRate) {}
+
+    public record RiderSettings(int baseFee, double baseKm, int perKmRate) {}
 
     public Quote quote(double customerLatitude, double customerLongitude) {
         return quote(customerLatitude, customerLongitude, false);
@@ -100,14 +94,43 @@ public class DeliveryChargeService {
         return Math.ceil(km - s.freeKm()) * s.perKmRate();
     }
 
+    public RiderSettings riderSettings() {
+        MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(MenuConfig::new);
+        return new RiderSettings(cfg.getRiderBaseFee() != null ? cfg.getRiderBaseFee() : 30,
+                cfg.getRiderBaseKm() != null ? cfg.getRiderBaseKm() : 3.0,
+                cfg.getRiderPerKmRate() != null ? cfg.getRiderPerKmRate() : 8);
+    }
+
+    public RiderSettings updateRiderSettings(Integer baseFee, Double baseKm, Integer perKmRate) {
+        if (baseFee != null && (baseFee < 0 || baseFee > 500)) {
+            throw new IllegalArgumentException("Base pay must be between ₹0 and ₹500");
+        }
+        if (baseKm != null && (baseKm < 0 || baseKm > maxKm)) {
+            throw new IllegalArgumentException("Base distance must be between 0 and " + (int) maxKm + " km");
+        }
+        if (perKmRate != null && (perKmRate < 0 || perKmRate > 100)) {
+            throw new IllegalArgumentException("Rate per km must be between ₹0 and ₹100");
+        }
+        MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(() -> menuConfigRepo.save(new MenuConfig()));
+        if (baseFee != null) cfg.setRiderBaseFee(baseFee);
+        if (baseKm != null) cfg.setRiderBaseKm(Math.round(baseKm * 10) / 10.0);
+        if (perKmRate != null) cfg.setRiderPerKmRate(perKmRate);
+        menuConfigRepo.save(cfg);
+        return riderSettings();
+    }
+
     /** Rider payout for an order without a pinned location (distance unknown). */
     public double riderBaseFee() {
-        return riderBaseFee;
+        return riderSettings().baseFee();
     }
 
     public double riderFeeFor(double km) {
-        if (km <= riderBaseKm) return riderBaseFee;
-        return riderBaseFee + Math.ceil(km - riderBaseKm) * riderPerKmRate;
+        return riderFeeFor(km, riderSettings());
+    }
+
+    static double riderFeeFor(double km, RiderSettings r) {
+        if (km <= r.baseKm()) return r.baseFee();
+        return r.baseFee() + Math.ceil(km - r.baseKm()) * r.perKmRate();
     }
 
     /** Haversine great-circle distance. */

@@ -56,6 +56,17 @@ public class MenuConfig {
     @Column(name = "delivery_per_km_rate", nullable = false, columnDefinition = "INT DEFAULT 8")
     private Integer deliveryPerKmRate = 8;
 
+    /** Rider payout per delivery: this base fee covers the first riderBaseKm (road km)... */
+    @Column(name = "rider_base_fee", nullable = false, columnDefinition = "INT DEFAULT 30")
+    private Integer riderBaseFee = 30;
+
+    @Column(name = "rider_base_km", nullable = false, columnDefinition = "DOUBLE DEFAULT 3")
+    private Double riderBaseKm = 3.0;
+
+    /** ...then this many rupees for each started km beyond it. */
+    @Column(name = "rider_per_km_rate", nullable = false, columnDefinition = "INT DEFAULT 8")
+    private Integer riderPerKmRate = 8;
+
     /** 4-digit PIN used by the partner app on startup. */
     @Column(name = "partner_pin", nullable = false)
     private String partnerPin = "1234";

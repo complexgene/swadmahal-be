@@ -27,9 +27,6 @@ class DeliveryChargeServiceTest {
         ReflectionTestUtils.setField(s, "outletLatitude", 22.89);
         ReflectionTestUtils.setField(s, "outletLongitude", 88.02);
         ReflectionTestUtils.setField(s, "maxKm", 15.0);
-        ReflectionTestUtils.setField(s, "riderBaseFee", 30.0);
-        ReflectionTestUtils.setField(s, "riderBaseKm", 3.0);
-        ReflectionTestUtils.setField(s, "riderPerKmRate", 8.0);
         return s;
     }
 
@@ -102,5 +99,15 @@ class DeliveryChargeServiceTest {
         assertEquals(38.0, service().riderFeeFor(3.1));
         assertEquals(62.0, service().riderFeeFor(6.6));
         assertEquals(78.0, service().riderFeeFor(8.8));
+    }
+
+    @Test
+    void partnerTunedRiderPayApplies() {
+        DeliveryChargeService s = service();
+        s.updateRiderSettings(25, 2.0, 10);
+        // 6.6 km, 2 base → 5 started km × ₹10 on top of ₹25
+        assertEquals(75.0, s.riderFeeFor(6.6));
+        assertEquals(25.0, s.riderBaseFee());
+        assertThrows(IllegalArgumentException.class, () -> s.updateRiderSettings(null, null, 101));
     }
 }

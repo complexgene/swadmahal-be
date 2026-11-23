@@ -16,6 +16,7 @@ import java.util.Map;
  * calculation is re-run server-side when the order is placed.
  *
  * GET/PATCH /v1/delivery/settings — partner app: { enabled, freeKm, perKmRate }
+ * GET/PATCH /v1/delivery/rider-settings — partner app: { baseFee, baseKm, perKmRate }
  */
 @Slf4j
 @RestController
@@ -53,6 +54,30 @@ public class DeliveryController {
             log.info("[Delivery] charge settings updated — {} , free {} km, ₹{}/km after",
                     s.enabled() ? "on" : "off", s.freeKm(), s.perKmRate());
             return ResponseEntity.ok(s);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/rider-settings")
+    public ResponseEntity<DeliveryChargeService.RiderSettings> riderSettings() {
+        return ResponseEntity.ok(deliveryChargeService.riderSettings());
+    }
+
+    /** Applies to orders placed after the change; already-placed orders keep their fee. */
+    @PatchMapping("/rider-settings")
+    public ResponseEntity<?> updateRiderSettings(@RequestBody Map<String, Object> body) {
+        try {
+            Object baseFee = body.get("baseFee");
+            Object baseKm = body.get("baseKm");
+            Object rate = body.get("perKmRate");
+            DeliveryChargeService.RiderSettings r = deliveryChargeService.updateRiderSettings(
+                    baseFee == null ? null : (int) Double.parseDouble(baseFee.toString()),
+                    baseKm == null ? null : Double.parseDouble(baseKm.toString()),
+                    rate == null ? null : (int) Double.parseDouble(rate.toString()));
+            log.info("[Delivery] rider pay updated — ₹{} up to {} km, ₹{}/km after",
+                    r.baseFee(), r.baseKm(), r.perKmRate());
+            return ResponseEntity.ok(r);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
