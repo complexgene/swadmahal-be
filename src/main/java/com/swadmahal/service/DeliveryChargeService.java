@@ -9,8 +9,10 @@ import org.springframework.stereotype.Service;
  * {@code delivery.per-km-rate} rupees for each started km beyond that
  * (e.g. 3.2 km → 1 chargeable km → ₹8; 5.0 km → 2 → ₹16).
  *
- * Separate from Order.deliveryFee, which is the rider's payout and is
- * deliberately left as-is.
+ * The rider's payout (Order.deliveryFee) is separate and never reduced by
+ * customer promos: {@code rider.base-fee} covers the first
+ * {@code rider.base-km} km, then {@code rider.per-km-rate} rupees for each
+ * started km beyond (e.g. 6.6 km → ₹30 + 4 × ₹8 = ₹62).
  */
 @Service
 public class DeliveryChargeService {
@@ -31,6 +33,15 @@ public class DeliveryChargeService {
 
     @Value("${delivery.max-km:15}")
     private double maxKm;
+
+    @Value("${rider.base-fee:30}")
+    private double riderBaseFee;
+
+    @Value("${rider.base-km:3}")
+    private double riderBaseKm;
+
+    @Value("${rider.per-km-rate:8}")
+    private double riderPerKmRate;
 
     public record Quote(double distanceKm, double deliveryCharge, double freeKm, double perKmRate,
                         double maxKm, boolean serviceable) {}
@@ -60,6 +71,16 @@ public class DeliveryChargeService {
     double chargeFor(double km) {
         if (km <= freeKm) return 0.0;
         return Math.ceil(km - freeKm) * perKmRate;
+    }
+
+    /** Rider payout for an order without a pinned location (distance unknown). */
+    public double riderBaseFee() {
+        return riderBaseFee;
+    }
+
+    public double riderFeeFor(double km) {
+        if (km <= riderBaseKm) return riderBaseFee;
+        return riderBaseFee + Math.ceil(km - riderBaseKm) * riderPerKmRate;
     }
 
     /** Haversine great-circle distance. */

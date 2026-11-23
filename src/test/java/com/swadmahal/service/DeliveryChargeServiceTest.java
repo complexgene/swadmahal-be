@@ -14,6 +14,9 @@ class DeliveryChargeServiceTest {
         ReflectionTestUtils.setField(s, "freeKm", 3.0);
         ReflectionTestUtils.setField(s, "perKmRate", 8.0);
         ReflectionTestUtils.setField(s, "maxKm", 15.0);
+        ReflectionTestUtils.setField(s, "riderBaseFee", 30.0);
+        ReflectionTestUtils.setField(s, "riderBaseKm", 3.0);
+        ReflectionTestUtils.setField(s, "riderPerKmRate", 8.0);
         return s;
     }
 
@@ -53,5 +56,14 @@ class DeliveryChargeServiceTest {
         DeliveryChargeService.Quote q = service().quote(40.71, -74.0, true);
         assertEquals(true, q.serviceable());
         assertEquals(0.0, q.deliveryCharge());
+    }
+
+    @Test
+    void riderGetsBaseFeeUpToThreeKmThenEightPerStartedKm() {
+        assertEquals(30.0, service().riderFeeFor(0.0));
+        assertEquals(30.0, service().riderFeeFor(3.0));
+        assertEquals(38.0, service().riderFeeFor(3.1));
+        assertEquals(62.0, service().riderFeeFor(6.6));
+        assertEquals(78.0, service().riderFeeFor(8.8));
     }
 }

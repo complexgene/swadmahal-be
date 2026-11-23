@@ -39,6 +39,7 @@ public class OrderService {
     private final PromoCodeRepository promoCodeRepo;
     private final RestTemplate restTemplate;
     private final DeliveryChargeService deliveryChargeService;
+    private final RoadDistanceService roadDistanceService;
     private final OutletService outletService;
 
     private static final long RIDER_BROADCAST_BASE_DELAY_SECONDS = 120;
@@ -94,7 +95,7 @@ public class OrderService {
                     : "Counter / No table");
             order.setOrderStatus(OrderStatus.NEW);
         } else {
-            order.setDeliveryFee(request.getDeliveryFee() != null ? request.getDeliveryFee() : 30.0);
+            order.setDeliveryFee(deliveryChargeService.riderBaseFee());
             order.setDeliveryAddress(request.getDeliveryAddress());
             order.setDeliveryLatitude(request.getDeliveryLatitude());
             order.setDeliveryLongitude(request.getDeliveryLongitude());
@@ -109,6 +110,14 @@ public class OrderService {
                 }
                 order.setDeliveryDistanceKm(quote.distanceKm());
                 order.setDeliveryCharge(quote.deliveryCharge());
+                // Rider is paid on the shortest road route; straight line if routing is down.
+                double riderKm = roadDistanceService.shortestKm(
+                        defaultPickupLatitude, defaultPickupLongitude,
+                        request.getDeliveryLatitude(), request.getDeliveryLongitude())
+                        .orElse(quote.distanceKm());
+                order.setDeliveryFee(deliveryChargeService.riderFeeFor(riderKm));
+                log.info("Rider fee ₹{} for {} km by road ({} km straight line)",
+                        order.getDeliveryFee(), riderKm, quote.distanceKm());
             } else {
                 order.setDeliveryCharge(0.0);
                 log.warn("Order has no delivery coordinates — delivery charge set to 0");
