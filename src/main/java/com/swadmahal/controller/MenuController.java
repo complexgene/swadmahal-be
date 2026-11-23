@@ -45,14 +45,20 @@ public class MenuController {
 
     /**
      * GET /v1/menu/items?channel=online|dinein
-     * Defaults to the online menu so every customer-app build gets online
-     * prices without passing anything; the QR menu, counter billing and the
-     * partner bill screen ask for channel=dinein.
+     * Only the customer app gets the online menu; everything else (QR menu,
+     * manage.html, partner app) is dine-in. Without a channel: browsers —
+     * including cached copies of the old manage/menu pages — get dine-in, and
+     * app requests (dart:io) get online, because customer-app builds before
+     * 1.0.25 don't send a channel. Drop that fallback once they're gone.
      */
     @GetMapping("/items")
     public ResponseEntity<List<Map<String, Object>>> getItems(
-            @RequestParam(defaultValue = "online") String channel) {
-        return ResponseEntity.ok(menuService.getMenuForCustomer(!"dinein".equalsIgnoreCase(channel)));
+            @RequestParam(required = false) String channel,
+            @RequestHeader(value = "User-Agent", required = false) String userAgent) {
+        boolean online = channel != null
+                ? "online".equalsIgnoreCase(channel)
+                : userAgent != null && userAgent.contains("dart:io");
+        return ResponseEntity.ok(menuService.getMenuForCustomer(online));
     }
 
     // ── Partner app — OOS toggle ──────────────────────────────────────────────
