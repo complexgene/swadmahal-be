@@ -91,18 +91,20 @@ public class MenuService {
     }
 
     @Transactional
-    public MenuConfig setGlobalDiscount(int percent) {
+    public MenuConfig setGlobalDiscount(int percent, boolean online) {
         if (percent < 0 || percent > 100) throw new IllegalArgumentException("Discount must be 0–100");
         MenuConfig cfg = getConfig();
-        cfg.setGlobalDiscountPercent(percent);
+        if (online) cfg.setOnlineGlobalDiscountPercent(percent);
+        else cfg.setGlobalDiscountPercent(percent);
         return menuConfigRepo.save(cfg);
     }
 
     @Transactional
-    public MenuConfig setGlobalMarkup(int percent) {
+    public MenuConfig setGlobalMarkup(int percent, boolean online) {
         if (percent < 0 || percent > 500) throw new IllegalArgumentException("Markup must be 0–500");
         MenuConfig cfg = getConfig();
-        cfg.setGlobalMarkupPercent(percent);
+        if (online) cfg.setOnlineGlobalMarkupPercent(percent);
+        else cfg.setGlobalMarkupPercent(percent);
         return menuConfigRepo.save(cfg);
     }
 
@@ -135,12 +137,10 @@ public class MenuService {
      */
     public List<Map<String, Object>> getMenuForCustomer(boolean online) {
         MenuConfig cfg = getConfig();
-        int global = cfg.getGlobalDiscountPercent();
-        int markup = cfg.getGlobalMarkupPercent();
         return menuItemRepo.findByActiveTrueOrderByCategoryAscNameAsc()
                 .stream()
                 .filter(m -> availableOn(m, online))
-                .map(m -> toResponse(m, global, markup, online, false))
+                .map(m -> toResponse(m, cfg, online, false))
                 .collect(Collectors.toList());
     }
 
@@ -151,11 +151,9 @@ public class MenuService {
      */
     public List<Map<String, Object>> getMenuForPartner() {
         MenuConfig cfg = getConfig();
-        int global = cfg.getGlobalDiscountPercent();
-        int markup = cfg.getGlobalMarkupPercent();
         return menuItemRepo.findByActiveTrueOrderByCategoryAscNameAsc()
                 .stream()
-                .map(m -> toResponse(m, global, markup, false, true))
+                .map(m -> toResponse(m, cfg, false, true))
                 .collect(Collectors.toList());
     }
 
@@ -283,7 +281,7 @@ public class MenuService {
         return menuItemRepo.findById(itemId).map(m -> {
             MenuConfig cfg = getConfig();
             return computePrice(priceFor(m, online), m.getItemDiscountPercent(),
-                    cfg.getGlobalDiscountPercent(), cfg.getGlobalMarkupPercent());
+                    discountFor(cfg, online), markupFor(cfg, online));
         }).orElse(null);
     }
 
@@ -310,7 +308,20 @@ public class MenuService {
         return online && m.getOnlinePrice() != null ? m.getOnlinePrice() : m.getBasePrice();
     }
 
-    private Map<String, Object> toResponse(MenuItem m, int global, int markup, boolean online, boolean includeCost) {
+    /** Each menu has its own global discount and surge (markup). */
+    private static int discountFor(MenuConfig cfg, boolean online) {
+        Integer v = online ? cfg.getOnlineGlobalDiscountPercent() : cfg.getGlobalDiscountPercent();
+        return v != null ? v : 0;
+    }
+
+    private static int markupFor(MenuConfig cfg, boolean online) {
+        Integer v = online ? cfg.getOnlineGlobalMarkupPercent() : cfg.getGlobalMarkupPercent();
+        return v != null ? v : 0;
+    }
+
+    private Map<String, Object> toResponse(MenuItem m, MenuConfig cfg, boolean online, boolean includeCost) {
+        int global = discountFor(cfg, online);
+        int markup = markupFor(cfg, online);
         int base = priceFor(m, online);
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("id", m.getId());
@@ -338,7 +349,8 @@ public class MenuService {
         if (includeCost) {
             r.put("costPrice", m.getCostPrice());
             r.put("onlinePrice", m.getOnlinePrice());
-            r.put("onlineEffectivePrice", computePrice(priceFor(m, true), m.getItemDiscountPercent(), global, markup));
+            r.put("onlineEffectivePrice", computePrice(priceFor(m, true), m.getItemDiscountPercent(),
+                    discountFor(cfg, true), markupFor(cfg, true)));
             r.put("availableOnline", availableOn(m, true));
             r.put("availableDineIn", availableOn(m, false));
         }

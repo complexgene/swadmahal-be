@@ -87,22 +87,24 @@ public class MenuController {
         return ResponseEntity.ok(menuService.getConfig());
     }
 
+    /** Body: { "percent": 10, "channel": "online" | "dinein" } — channel defaults to dine-in. */
     @PostMapping("/config/global-discount")
-    public ResponseEntity<MenuConfig> setGlobalDiscount(@RequestBody Map<String, Integer> body) {
-        int pct = body.getOrDefault("percent", -1);
+    public ResponseEntity<MenuConfig> setGlobalDiscount(@RequestBody Map<String, Object> body) {
+        int pct = body.get("percent") instanceof Number n ? n.intValue() : -1;
         if (pct < 0 || pct > 100) {
             return ResponseEntity.badRequest().build();
         }
-        return ResponseEntity.ok(menuService.setGlobalDiscount(pct));
+        return ResponseEntity.ok(menuService.setGlobalDiscount(pct, "online".equalsIgnoreCase((String) body.get("channel"))));
     }
 
+    /** Surge / price increase. Body: { "percent": 15, "channel": "online" | "dinein" } — channel defaults to dine-in. */
     @PostMapping("/config/global-markup")
-    public ResponseEntity<MenuConfig> setGlobalMarkup(@RequestBody Map<String, Integer> body) {
-        int pct = body.getOrDefault("percent", -1);
+    public ResponseEntity<MenuConfig> setGlobalMarkup(@RequestBody Map<String, Object> body) {
+        int pct = body.get("percent") instanceof Number n ? n.intValue() : -1;
         if (pct < 0 || pct > 500) {
             return ResponseEntity.badRequest().build();
         }
-        return ResponseEntity.ok(menuService.setGlobalMarkup(pct));
+        return ResponseEntity.ok(menuService.setGlobalMarkup(pct, "online".equalsIgnoreCase((String) body.get("channel"))));
     }
 
     // ── First-order discount (new mobile numbers, ONLINE orders only) ─────────

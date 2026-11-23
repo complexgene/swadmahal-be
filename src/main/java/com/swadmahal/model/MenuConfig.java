@@ -23,7 +23,7 @@ public class MenuConfig {
     @Column(name = "id")
     private Integer id = 1;
 
-    /** Global discount applied to all items (0–100). Default 30 to match current prices. */
+    /** Dine-in global discount (0–100), applied to every dine-in item. Default 30 to match current prices. */
     @Column(name = "global_discount_percent", nullable = false)
     private Integer globalDiscountPercent = 30;
 
@@ -35,6 +35,14 @@ public class MenuConfig {
      */
     @Column(name = "global_markup_percent", nullable = false)
     private Integer globalMarkupPercent = 0;
+
+    /** Online (customer app) global discount — separate from the dine-in one above. */
+    @Column(name = "online_global_discount_percent", nullable = false, columnDefinition = "INT DEFAULT 0")
+    private Integer onlineGlobalDiscountPercent = 0;
+
+    /** Online surge / price increase — separate from the dine-in markup above. */
+    @Column(name = "online_global_markup_percent", nullable = false, columnDefinition = "INT DEFAULT 0")
+    private Integer onlineGlobalMarkupPercent = 0;
 
     /** 4-digit PIN used by the partner app on startup. */
     @Column(name = "partner_pin", nullable = false)

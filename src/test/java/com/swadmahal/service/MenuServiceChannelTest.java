@@ -33,10 +33,11 @@ class MenuServiceChannelTest {
     private final MenuItem sameOnBoth = item("2", 40, null, true, true);
     private final MenuItem dineInOnly = item("3", 25, null, false, true);
 
+    private final MenuConfig cfg = new MenuConfig();
+
     private MenuService service() {
         MenuItemRepository items = mock(MenuItemRepository.class);
         MenuConfigRepository config = mock(MenuConfigRepository.class);
-        MenuConfig cfg = new MenuConfig();
         cfg.setGlobalDiscountPercent(0);
         cfg.setGlobalMarkupPercent(0);
         when(config.findById(1)).thenReturn(Optional.of(cfg));
@@ -72,5 +73,16 @@ class MenuServiceChannelTest {
         assertEquals("Item 3", s.unavailableItemName("3", true));
         assertNull(s.unavailableItemName("3", false));
         assertNull(s.unavailableItemName("1", true));
+    }
+
+    @Test
+    void eachMenuHasItsOwnDiscountAndSurge() {
+        MenuService s = service();
+        cfg.setGlobalDiscountPercent(10);       // dine-in 10% off
+        cfg.setOnlineGlobalMarkupPercent(20);   // online surge +20%
+        assertEquals(153, s.effectivePrice("1", false)); // 170 × 0.90
+        assertEquals(419, s.effectivePrice("1", true));  // 349 × 1.20 = 418.8
+        assertEquals(36, s.effectivePrice("2", false));  // 40 × 0.90
+        assertEquals(48, s.effectivePrice("2", true));   // 40 × 1.20
     }
 }
