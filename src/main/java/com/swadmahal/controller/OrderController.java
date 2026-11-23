@@ -2,6 +2,7 @@ package com.swadmahal.controller;
 
 import com.swadmahal.dto.OrderResponse;
 import com.swadmahal.dto.PlaceOrderRequest;
+import com.swadmahal.model.OrderEvent;
 import com.swadmahal.model.OrderStatus;
 import com.swadmahal.service.OrderService;
 import lombok.RequiredArgsConstructor;
@@ -61,7 +62,8 @@ public class OrderController {
         Long riderId = body.get("riderId") != null ? Long.valueOf(body.get("riderId").toString()) : null;
         String riderName = (String) body.get("riderName");
         String riderPhone = (String) body.get("riderPhone");
-        orderService.updateStatus(orderId, status, riderId, riderName, riderPhone);
+        orderService.updateStatus(orderId, status, riderId, riderName, riderPhone, OrderEvent.Actor.RIDER,
+                riderName != null ? "Rider " + riderName : null);
         return ResponseEntity.ok(Map.of("updated", orderId));
     }
 
@@ -205,7 +207,7 @@ public class OrderController {
                 return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
             }
         } else {
-            orderService.updateStatus(orderId, status, null, null, null);
+            orderService.updateStatus(orderId, status, null, null, null, OrderEvent.Actor.PARTNER, null);
         }
         return ResponseEntity.ok(Map.of("updated", orderId, "status", status.name()));
     }

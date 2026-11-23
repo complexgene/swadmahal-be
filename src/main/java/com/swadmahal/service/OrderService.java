@@ -4,6 +4,7 @@ import com.swadmahal.dto.OrderItemRequest;
 import com.swadmahal.dto.OrderResponse;
 import com.swadmahal.dto.PlaceOrderRequest;
 import com.swadmahal.model.Order;
+import com.swadmahal.model.OrderEvent;
 import com.swadmahal.model.OrderItem;
 import com.swadmahal.model.OrderStatus;
 import com.swadmahal.model.OrderType;
@@ -41,6 +42,7 @@ public class OrderService {
     private final DeliveryChargeService deliveryChargeService;
     private final RoadDistanceService roadDistanceService;
     private final OutletService outletService;
+    private final OrderEventService orderEventService;
 
     private static final long RIDER_BROADCAST_BASE_DELAY_SECONDS = 120;
 
@@ -211,6 +213,9 @@ public class OrderService {
         }
 
         orderRepository.save(order);
+        orderEventService.record(orderId, OrderEvent.Type.PLACED,
+                isDineIn && "WALK-IN".equals(order.getMobileNumber()) ? OrderEvent.Actor.PARTNER : OrderEvent.Actor.CUSTOMER,
+                null, order.getOrderStatus().name(), placedDetail(order, items));
 
         log.info("Order placed: {} for mobile: {}", orderId, request.getMobileNumber());
 
@@ -270,9 +275,35 @@ public class OrderService {
             body.put("deliveryFee", order.getDeliveryFee());
             restTemplate.postForObject(riderBackendUrl + "/api/internal/orders/assign", body, Map.class);
             log.info("[Riders] Broadcast requested for order {}", order.getOrderId());
+            orderEventService.record(order.getOrderId(), OrderEvent.Type.SENT_TO_RIDERS, OrderEvent.Actor.SYSTEM,
+                    null, null, "Rider pay ₹" + rupees(order.getDeliveryFee()));
         } catch (Exception e) {
             log.warn("[Riders] Broadcast failed for order {}: {}", order.getOrderId(), e.getMessage());
+            orderEventService.record(order.getOrderId(), OrderEvent.Type.SENT_TO_RIDERS, OrderEvent.Actor.SYSTEM,
+                    null, null, "Failed to reach the rider service: " + e.getMessage());
         }
+    }
+
+    /** "2 items · ₹340 · Razorpay · promo FREEDEL · delivery ₹0 (6.6 km)" for the PLACED audit event. */
+    private static String placedDetail(Order order, List<OrderItem> items) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(items.stream().mapToInt(OrderItem::getQuantity).sum()).append(" item(s) · ₹")
+                .append(rupees(order.getOrderAmount())).append(" · ").append(order.getPaymentMethod());
+        if (order.getPromoCode() != null) sb.append(" · promo ").append(order.getPromoCode());
+        if (order.getOrderType() == OrderType.DINE_IN) {
+            sb.append(" · ").append(order.getDeliveryAddress());
+        } else {
+            sb.append(" · delivery ₹").append(rupees(order.getDeliveryCharge()));
+            if (order.getDeliveryDistanceKm() != null) {
+                sb.append(String.format(" (%.1f km)", order.getDeliveryDistanceKm()));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String rupees(Double v) {
+        if (v == null) return "0";
+        return v == Math.floor(v) ? String.valueOf(v.longValue()) : String.format("%.2f", v);
     }
 
     public List<OrderResponse> getOrdersByMobile(String mobileNumber) {
@@ -298,8 +329,11 @@ public class OrderService {
                 .orElseThrow(() -> new IllegalArgumentException("Item not found: " + itemId));
         if (!Set.of("NEW", "READY", "SERVED").contains(status))
             throw new IllegalArgumentException("Invalid item status: " + status);
+        String from = item.getItemStatus();
         item.setItemStatus(status);
         orderRepository.save(order);
+        orderEventService.record(orderId, OrderEvent.Type.ITEM, OrderEvent.Actor.PARTNER, from, status,
+                item.getProductName() + " ×" + item.getQuantity());
         log.info("[Order] Item {} in order {} → {}", itemId, orderId, status);
         return item;
     }
@@ -359,10 +393,13 @@ public class OrderService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void updateStatus(String orderId, OrderStatus status, Long riderId, String riderName, String riderPhone) {
+    public void updateStatus(String orderId, OrderStatus status, Long riderId, String riderName, String riderPhone,
+                             OrderEvent.Actor actor, String detail) {
+        String from = orderEventService.currentStatus(orderId);
         int rows = orderRepository.updateStatusDirect(orderId, status.name(), riderId, riderName, riderPhone, LocalDateTime.now());
         if (rows == 0) throw new IllegalArgumentException("Order not found: " + orderId);
         log.info("Order {} status updated to {}", orderId, status);
+        orderEventService.record(orderId, OrderEvent.Type.STATUS, actor, from, status.name(), detail);
 
         // Order was just accepted/rejected — it's no longer NEW/PENDING, so the
         // alert ringing on every OTHER partner device (whichever staff member
@@ -421,7 +458,8 @@ public class OrderService {
             throw new IllegalStateException("Cancellation window has passed");
         }
 
-        updateStatus(orderId, OrderStatus.CANCELLED, null, null, null);
+        updateStatus(orderId, OrderStatus.CANCELLED, null, null, null, OrderEvent.Actor.CUSTOMER,
+                "Cancelled by the customer within the cancel window");
         fcmService.sendToPartner("❌ Order cancelled", "Customer cancelled order " + orderId + " — do not prepare/send.");
         log.info("Order {} cancelled by customer within cancel window", orderId);
     }
@@ -444,7 +482,8 @@ public class OrderService {
             throw new IllegalStateException("Order already completed — cannot cancel");
         }
 
-        updateStatus(orderId, OrderStatus.CANCELLED, null, null, null);
+        updateStatus(orderId, OrderStatus.CANCELLED, null, null, null, OrderEvent.Actor.PARTNER,
+                reason != null && !reason.isBlank() ? "Reason: " + reason.trim() : "No reason given");
         log.info("Order {} cancelled by restaurant (reason: {})", orderId, reason);
 
         if (order.getOrderType() == OrderType.ONLINE) {
@@ -460,8 +499,12 @@ public class OrderService {
     public void updateInstructions(String orderId, String instructions) {
         Order order = orderRepository.findByOrderId(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+        String before = order.getInstructions();
         order.setInstructions(instructions);
         orderRepository.save(order);
+        orderEventService.record(orderId, OrderEvent.Type.INSTRUCTIONS, OrderEvent.Actor.PARTNER, null, null,
+                "\"" + (before == null || before.isBlank() ? "(none)" : before) + "\" → \""
+                        + (instructions == null || instructions.isBlank() ? "(none)" : instructions) + "\"");
         log.info("Order {} instructions updated", orderId);
     }
 
