@@ -162,6 +162,7 @@ public class OrderService {
         // never qualifies for a firstOrderOnly code since it isn't a real
         // customer identity.
         double promoSavings = 0.0;
+        double deliveryWaived = 0.0;
         if (!isDineIn && request.getPromoCode() != null && !request.getPromoCode().isBlank()) {
             PromoCode appliedPromo = promoCodeRepo.findByCodeIgnoreCaseAndActiveTrue(request.getPromoCode().trim())
                     .filter(promo -> serverTotal >= promo.getMinOrderValue())
@@ -171,13 +172,21 @@ public class OrderService {
                                 && orderRepository.findByMobileNumberOrderByOrderDateDesc(order.getMobileNumber()).isEmpty()))
                     .orElse(null);
             if (appliedPromo != null) {
-                double uncapped = serverTotal * appliedPromo.getDiscountPercent() / 100.0;
-                promoSavings = Math.min(uncapped, appliedPromo.getCapRupees());
+                if (Boolean.TRUE.equals(appliedPromo.getFreeDelivery())) {
+                    // Waive the customer's delivery charge (capped when capRupees > 0).
+                    // The rider's deliveryFee payout is separate and unchanged.
+                    double charge = order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0;
+                    deliveryWaived = appliedPromo.getCapRupees() > 0 ? Math.min(charge, appliedPromo.getCapRupees()) : charge;
+                    order.setDeliveryCharge(charge - deliveryWaived);
+                } else {
+                    double uncapped = serverTotal * appliedPromo.getDiscountPercent() / 100.0;
+                    promoSavings = Math.min(uncapped, appliedPromo.getCapRupees());
+                }
                 order.setPromoCode(appliedPromo.getCode());
             }
         }
         order.setOrderAmount(serverTotal - promoSavings);
-        order.setSavings((request.getSavings() != null ? request.getSavings() : 0.0) + promoSavings);
+        order.setSavings((request.getSavings() != null ? request.getSavings() : 0.0) + promoSavings + deliveryWaived);
 
         order.setInstructions(request.getInstructions());
         order.setItems(items);

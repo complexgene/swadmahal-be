@@ -44,6 +44,8 @@ public class PromoCodeController {
      * POST /v1/promo-codes
      * Body: { "code": "FIRST50", "discountPercent": 50, "capRupees": 50,
      *          "minOrderValue": 250, "firstOrderOnly": true }
+     * Free delivery: { "code": "FREEDEL", "freeDelivery": true, "minOrderValue": 300,
+     *          "capRupees": 0 (0 = waive the whole delivery charge) }
      */
     @PostMapping
     public ResponseEntity<?> create(@RequestBody Map<String, Object> body) {
@@ -54,17 +56,29 @@ public class PromoCodeController {
         if (promoCodeRepo.findByCodeIgnoreCaseAndActiveTrue(code).isPresent()) {
             return ResponseEntity.badRequest().body(Map.of("error", "An active code with this name already exists"));
         }
+        boolean freeDelivery = Boolean.TRUE.equals(body.get("freeDelivery"));
+        Integer percent = intOrNull(body.get("discountPercent"));
+        Integer cap = intOrNull(body.get("capRupees"));
+        if (!freeDelivery && (percent == null || cap == null)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "discountPercent and capRupees are required"));
+        }
         PromoCode p = new PromoCode();
         p.setCode(code);
-        p.setDiscountPercent(((Number) body.get("discountPercent")).intValue());
-        p.setCapRupees(((Number) body.get("capRupees")).intValue());
+        p.setFreeDelivery(freeDelivery);
+        p.setDiscountPercent(percent != null ? percent : 0);
+        p.setCapRupees(cap != null ? cap : 0);
         p.setMinOrderValue(body.get("minOrderValue") != null ? ((Number) body.get("minOrderValue")).intValue() : 0);
         p.setFirstOrderOnly(Boolean.TRUE.equals(body.get("firstOrderOnly")));
         p.setActive(true);
         PromoCode saved = promoCodeRepo.save(p);
-        log.info("[PromoCode] Created: {} ({}% off, cap ₹{}, min ₹{})",
-                saved.getCode(), saved.getDiscountPercent(), saved.getCapRupees(), saved.getMinOrderValue());
+        log.info("[PromoCode] Created: {} ({}% off, cap ₹{}, min ₹{}, freeDelivery={})",
+                saved.getCode(), saved.getDiscountPercent(), saved.getCapRupees(), saved.getMinOrderValue(),
+                saved.getFreeDelivery());
         return ResponseEntity.ok(saved);
+    }
+
+    private static Integer intOrNull(Object v) {
+        return v instanceof Number n ? n.intValue() : null;
     }
 
     /**
@@ -121,12 +135,25 @@ public class PromoCodeController {
                 return ResponseEntity.ok(Map.of("valid", false, "message", promo.getCode() + " is only valid on your first order"));
             }
         }
+        if (Boolean.TRUE.equals(promo.getFreeDelivery())) {
+            // Delivery charge isn't known here (it depends on the address), so
+            // the app zeroes its own quote; the server waives it at checkout.
+            return ResponseEntity.ok(Map.of(
+                    "valid", true,
+                    "code", promo.getCode(),
+                    "discountAmount", 0.0,
+                    "freeDelivery", true,
+                    "deliveryWaiverCap", promo.getCapRupees(),
+                    "message", promo.getCode() + " applied! Free delivery"
+                            + (promo.getCapRupees() > 0 ? " (up to ₹" + promo.getCapRupees() + ")" : "")));
+        }
         double uncapped = cartTotal * promo.getDiscountPercent() / 100.0;
         double discount = Math.min(uncapped, promo.getCapRupees());
         return ResponseEntity.ok(Map.of(
                 "valid", true,
                 "code", promo.getCode(),
                 "discountAmount", discount,
+                "freeDelivery", false,
                 "message", promo.getCode() + " applied! You saved ₹" + String.format("%.0f", discount)));
     }
 }

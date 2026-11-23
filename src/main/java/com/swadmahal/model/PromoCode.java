@@ -37,6 +37,14 @@ public class PromoCode {
     @Column(name = "first_order_only", nullable = false)
     private Boolean firstOrderOnly = false;
 
+    /**
+     * Free-delivery code: waives the order's delivery charge instead of
+     * discounting the items — up to capRupees when that's above 0, otherwise
+     * all of it. discountPercent is ignored for these codes.
+     */
+    @Column(name = "free_delivery", nullable = false, columnDefinition = "BIT(1) DEFAULT 0")
+    private Boolean freeDelivery = false;
+
     /** Staff can pause a code without deleting it — kept for its redemption history. */
     @Column(nullable = false)
     private Boolean active = true;
