@@ -4,14 +4,20 @@ import com.swadmahal.service.CustomerJwtService;
 import com.swadmahal.service.DeliveryChargeService;
 import com.swadmahal.service.RiderOtpService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 /**
  * GET /v1/delivery/quote?lat=..&lng=.. — distance from the outlet and the
  * delivery charge for that address, shown in the customer's cart. The same
  * calculation is re-run server-side when the order is placed.
+ *
+ * GET/PATCH /v1/delivery/settings — partner app: { enabled, freeKm, perKmRate }
  */
+@Slf4j
 @RestController
 @RequestMapping("/delivery")
 @RequiredArgsConstructor
@@ -27,5 +33,28 @@ public class DeliveryController {
         String phone = authorization != null && authorization.startsWith("Bearer ")
                 ? customerJwtService.validateAndGetPhone(authorization.substring(7)) : null;
         return ResponseEntity.ok(deliveryChargeService.quote(lat, lng, RiderOtpService.REVIEWER_PHONE.equals(phone)));
+    }
+
+    @GetMapping("/settings")
+    public ResponseEntity<DeliveryChargeService.Settings> settings() {
+        return ResponseEntity.ok(deliveryChargeService.settings());
+    }
+
+    @PatchMapping("/settings")
+    public ResponseEntity<?> updateSettings(@RequestBody Map<String, Object> body) {
+        try {
+            Object enabled = body.get("enabled");
+            Object freeKm = body.get("freeKm");
+            Object rate = body.get("perKmRate");
+            DeliveryChargeService.Settings s = deliveryChargeService.updateSettings(
+                    enabled == null ? null : Boolean.valueOf(enabled.toString()),
+                    freeKm == null ? null : Double.parseDouble(freeKm.toString()),
+                    rate == null ? null : (int) Double.parseDouble(rate.toString()));
+            log.info("[Delivery] charge settings updated — {} , free {} km, ₹{}/km after",
+                    s.enabled() ? "on" : "off", s.freeKm(), s.perKmRate());
+            return ResponseEntity.ok(s);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
     }
 }

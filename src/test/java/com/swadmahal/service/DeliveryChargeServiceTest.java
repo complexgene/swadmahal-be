@@ -1,18 +1,31 @@
 package com.swadmahal.service;
 
+import com.swadmahal.model.MenuConfig;
+import com.swadmahal.repository.MenuConfigRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class DeliveryChargeServiceTest {
 
+    private static final DeliveryChargeService.Settings DEFAULT = new DeliveryChargeService.Settings(true, 3.0, 8);
+
+    private final MenuConfig cfg = new MenuConfig();
+
     private DeliveryChargeService service() {
-        DeliveryChargeService s = new DeliveryChargeService();
+        MenuConfigRepository repo = mock(MenuConfigRepository.class);
+        when(repo.findById(1)).thenReturn(Optional.of(cfg));
+        when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
+        DeliveryChargeService s = new DeliveryChargeService(repo);
         ReflectionTestUtils.setField(s, "outletLatitude", 22.89);
         ReflectionTestUtils.setField(s, "outletLongitude", 88.02);
-        ReflectionTestUtils.setField(s, "freeKm", 3.0);
-        ReflectionTestUtils.setField(s, "perKmRate", 8.0);
         ReflectionTestUtils.setField(s, "maxKm", 15.0);
         ReflectionTestUtils.setField(s, "riderBaseFee", 30.0);
         ReflectionTestUtils.setField(s, "riderBaseKm", 3.0);
@@ -22,16 +35,16 @@ class DeliveryChargeServiceTest {
 
     @Test
     void freeUpToThreeKm() {
-        assertEquals(0.0, service().chargeFor(0.0));
-        assertEquals(0.0, service().chargeFor(3.0));
+        assertEquals(0.0, DeliveryChargeService.chargeFor(0.0, DEFAULT));
+        assertEquals(0.0, DeliveryChargeService.chargeFor(3.0, DEFAULT));
     }
 
     @Test
     void eightRupeesPerStartedKmBeyondThree() {
-        assertEquals(8.0, service().chargeFor(3.1));
-        assertEquals(8.0, service().chargeFor(4.0));
-        assertEquals(16.0, service().chargeFor(4.1));
-        assertEquals(56.0, service().chargeFor(10.0));
+        assertEquals(8.0, DeliveryChargeService.chargeFor(3.1, DEFAULT));
+        assertEquals(8.0, DeliveryChargeService.chargeFor(4.0, DEFAULT));
+        assertEquals(16.0, DeliveryChargeService.chargeFor(4.1, DEFAULT));
+        assertEquals(56.0, DeliveryChargeService.chargeFor(10.0, DEFAULT));
     }
 
     @Test
@@ -56,6 +69,30 @@ class DeliveryChargeServiceTest {
         DeliveryChargeService.Quote q = service().quote(40.71, -74.0, true);
         assertEquals(true, q.serviceable());
         assertEquals(0.0, q.deliveryCharge());
+    }
+
+    @Test
+    void partnerTunedRateAndFreeKmApply() {
+        DeliveryChargeService s = service();
+        s.updateSettings(null, 2.0, 6);
+        // 5.0 km, 2 free → 3 chargeable km × ₹6
+        assertEquals(18.0, s.quote(22.935, 88.02).deliveryCharge());
+    }
+
+    @Test
+    void switchedOffMakesEveryDeliveryFree() {
+        DeliveryChargeService s = service();
+        s.updateSettings(false, null, null);
+        DeliveryChargeService.Quote q = s.quote(22.935, 88.02);
+        assertEquals(0.0, q.deliveryCharge());
+        assertEquals(false, q.chargeEnabled());
+        assertEquals(true, q.serviceable());
+    }
+
+    @Test
+    void rejectsOutOfRangeSettings() {
+        assertThrows(IllegalArgumentException.class, () -> service().updateSettings(null, null, -1));
+        assertThrows(IllegalArgumentException.class, () -> service().updateSettings(null, 20.0, null));
     }
 
     @Test
