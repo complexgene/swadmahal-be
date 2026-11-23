@@ -934,7 +934,7 @@
 
   async function loadBoMenu() {
     try {
-      const r = await fetch('/v1/menu/items');
+      const r = await fetch('/v1/menu/items?channel=dinein');
       if (!r.ok) return;
       const data = await r.json();
       _boMenu = data.filter(i => i.active !== false).map(i => ({
@@ -1376,7 +1376,7 @@
     if (_bnMap) return _bnMap;
     _bnMap = {};
     try {
-      const r = await fetch('/v1/menu/items');
+      const r = await fetch('/v1/menu/items?channel=dinein');
       if (r.ok) {
         const data = await r.json();
         data.forEach(item => { if (item.nameBn) _bnMap[item.name] = item.nameBn; });

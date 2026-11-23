@@ -1195,7 +1195,7 @@
   // Load items + prices + OOS from DB (single call returns everything)
   async function loadMenu() {
     try {
-      const r = await fetch('/v1/menu/items');
+      const r = await fetch('/v1/menu/items?channel=dinein');
       if (r.ok) {
         const data = await r.json();
         MENU = data.filter(i => i.active !== false).map(i => ({

@@ -43,9 +43,16 @@ public class MenuController {
 
     // ── Customer-facing ───────────────────────────────────────────────────────
 
+    /**
+     * GET /v1/menu/items?channel=online|dinein
+     * Defaults to the online menu so every customer-app build gets online
+     * prices without passing anything; the QR menu, counter billing and the
+     * partner bill screen ask for channel=dinein.
+     */
     @GetMapping("/items")
-    public ResponseEntity<List<Map<String, Object>>> getItems() {
-        return ResponseEntity.ok(menuService.getMenuForCustomer());
+    public ResponseEntity<List<Map<String, Object>>> getItems(
+            @RequestParam(defaultValue = "online") String channel) {
+        return ResponseEntity.ok(menuService.getMenuForCustomer(!"dinein".equalsIgnoreCase(channel)));
     }
 
     // ── Partner app — OOS toggle ──────────────────────────────────────────────
@@ -226,7 +233,9 @@ public class MenuController {
     /**
      * POST /v1/menu/items
      * Body: { "name": "Tea", "category": "Beverages", "basePrice": 25,
-     *          "nameBn": "চা" (optional), "isVeg": true (optional) }
+     *          "nameBn": "চা" (optional), "isVeg": true (optional),
+     *          "id", "image", "onlinePrice", "availableOnline", "availableDineIn" (all optional) }
+     * basePrice is the dine-in price; onlinePrice defaults to the same.
      */
     @PostMapping("/items")
     public ResponseEntity<MenuItem> addItem(@RequestBody Map<String, Object> body) {
@@ -235,11 +244,17 @@ public class MenuController {
         Integer basePrice = body.get("basePrice") != null ? ((Number) body.get("basePrice")).intValue() : null;
         String nameBn = (String) body.get("nameBn");
         Boolean isVeg = (Boolean) body.get("isVeg");
+        String id = body.get("id") != null ? body.get("id").toString() : null;
+        String image = (String) body.get("image");
+        Integer onlinePrice = body.get("onlinePrice") != null ? ((Number) body.get("onlinePrice")).intValue() : null;
+        Boolean availableOnline = (Boolean) body.get("availableOnline");
+        Boolean availableDineIn = (Boolean) body.get("availableDineIn");
         if (name == null || category == null || basePrice == null) {
             return ResponseEntity.badRequest().build();
         }
         try {
-            MenuItem created = menuService.addItem(name, category, basePrice, nameBn, isVeg);
+            MenuItem created = menuService.addItem(id, name, category, basePrice, nameBn, isVeg,
+                    image, onlinePrice, availableOnline, availableDineIn);
             return ResponseEntity.ok(created);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
@@ -271,6 +286,15 @@ public class MenuController {
         Boolean isVeg                = body.containsKey("isVeg")
                 ? (Boolean) body.get("isVeg") : null;
         MenuItem updated = menuService.updateItem(id, name, basePrice, costPrice, itemDiscountPercent, active, nameBn, image, prepTimeMinutes, isVeg);
+        // Online-menu fields. "onlinePrice": null resets it to the dine-in price.
+        if (body.containsKey("onlinePrice") || body.containsKey("availableOnline") || body.containsKey("availableDineIn")) {
+            Object op = body.get("onlinePrice");
+            updated = menuService.updateChannels(id,
+                    op != null ? ((Number) op).intValue() : null,
+                    body.containsKey("onlinePrice") && op == null,
+                    (Boolean) body.get("availableOnline"),
+                    (Boolean) body.get("availableDineIn"));
+        }
         return ResponseEntity.ok(updated);
     }
 

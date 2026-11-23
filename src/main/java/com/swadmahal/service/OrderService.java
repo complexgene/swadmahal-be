@@ -131,7 +131,13 @@ public class OrderService {
             item.setDeliveryType(!isDineIn || "PARCEL".equals(req.getDeliveryType()) ? "PARCEL" : "TABLE");
 
             // Use DB price if available — ignore client-supplied price to prevent tampering
-            Integer dbPrice = menuService.effectivePrice(req.getProductId());
+            String unavailable = menuService.unavailableItemName(req.getProductId(), !isDineIn);
+            if (unavailable != null) {
+                throw new IllegalStateException(unavailable + (isDineIn
+                        ? " is only available for online orders."
+                        : " isn't available for delivery. Please remove it from your cart."));
+            }
+            Integer dbPrice = menuService.effectivePrice(req.getProductId(), !isDineIn);
             double unitPrice = dbPrice != null ? dbPrice.doubleValue() : req.getUnitPrice();
             item.setUnitPrice(unitPrice);
             item.setTotalPrice(unitPrice * req.getQuantity());

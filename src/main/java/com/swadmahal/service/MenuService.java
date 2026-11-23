@@ -128,24 +128,34 @@ public class MenuService {
 
     // ── Items ─────────────────────────────────────────────────────────────────
 
-    public List<Map<String, Object>> getMenuForCustomer() {
+    /**
+     * Public menu for one channel. Online (customer app) and dine-in (QR menu,
+     * counter/partner billing) can list different items at different prices:
+     * online uses onlinePrice when set, dine-in always uses basePrice.
+     */
+    public List<Map<String, Object>> getMenuForCustomer(boolean online) {
         MenuConfig cfg = getConfig();
         int global = cfg.getGlobalDiscountPercent();
         int markup = cfg.getGlobalMarkupPercent();
         return menuItemRepo.findByActiveTrueOrderByCategoryAscNameAsc()
                 .stream()
-                .map(m -> toResponse(m, global, markup, false))
+                .filter(m -> availableOn(m, online))
+                .map(m -> toResponse(m, global, markup, online, false))
                 .collect(Collectors.toList());
     }
 
-    /** Partner-only — same shape as getMenuForCustomer() plus costPrice, for profit calculation. */
+    /**
+     * Partner-only — every active item on either menu, priced for dine-in
+     * (the partner bills dine-in), plus costPrice and the online-menu fields
+     * so both menus can be managed from one list.
+     */
     public List<Map<String, Object>> getMenuForPartner() {
         MenuConfig cfg = getConfig();
         int global = cfg.getGlobalDiscountPercent();
         int markup = cfg.getGlobalMarkupPercent();
         return menuItemRepo.findByActiveTrueOrderByCategoryAscNameAsc()
                 .stream()
-                .map(m -> toResponse(m, global, markup, true))
+                .map(m -> toResponse(m, global, markup, false, true))
                 .collect(Collectors.toList());
     }
 
@@ -174,14 +184,28 @@ public class MenuService {
      */
     @Transactional
     public MenuItem addItem(String name, String category, int basePrice, String nameBn, Boolean isVeg) {
+        return addItem(null, name, category, basePrice, nameBn, isVeg, null, null, null, null);
+    }
+
+    /**
+     * Full form, used for catalogue imports: [id] keeps the source catalogue's
+     * ID (e.g. the Zomato variant ID) when given, otherwise one is generated.
+     */
+    @Transactional
+    public MenuItem addItem(String requestedId, String name, String category, int basePrice, String nameBn, Boolean isVeg,
+                            String image, Integer onlinePrice, Boolean availableOnline, Boolean availableDineIn) {
         if (name == null || name.isBlank()) throw new IllegalArgumentException("name must not be blank");
         if (category == null || category.isBlank()) throw new IllegalArgumentException("category must not be blank");
         if (basePrice < 0) throw new IllegalArgumentException("basePrice must be >= 0");
 
-        String id;
-        do {
-            id = String.valueOf(1_000_000_000L + (long) (Math.random() * 99_999_999L));
-        } while (menuItemRepo.existsById(id));
+        if (onlinePrice != null && onlinePrice < 0) throw new IllegalArgumentException("onlinePrice must be >= 0");
+
+        String id = requestedId;
+        if (id != null && menuItemRepo.existsById(id)) throw new IllegalArgumentException("Menu item already exists: " + id);
+        while (id == null || id.isBlank()) {
+            String candidate = String.valueOf(1_000_000_000L + (long) (Math.random() * 99_999_999L));
+            if (!menuItemRepo.existsById(candidate)) id = candidate;
+        }
 
         MenuItem m = new MenuItem();
         m.setId(id);
@@ -193,6 +217,10 @@ public class MenuService {
         m.setOutOfStock(false);
         m.setNameBn(nameBn);
         m.setIsVeg(isVeg);
+        m.setImage(image);
+        m.setOnlinePrice(onlinePrice);
+        m.setAvailableOnline(availableOnline == null || availableOnline);
+        m.setAvailableDineIn(availableDineIn == null || availableDineIn);
         MenuItem saved = menuItemRepo.save(m);
         log.info("[Menu] New item added via API: {} {} ({})", id, name, category);
         return saved;
@@ -224,18 +252,47 @@ public class MenuService {
         return menuItemRepo.save(m);
     }
 
+    /**
+     * Online/dine-in menu settings for one item. [clearOnlinePrice] resets the
+     * online price to "same as dine-in"; otherwise a null argument leaves that
+     * field unchanged.
+     */
+    @Transactional
+    public MenuItem updateChannels(String id, Integer onlinePrice, boolean clearOnlinePrice,
+                                   Boolean availableOnline, Boolean availableDineIn) {
+        MenuItem m = menuItemRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Menu item not found: " + id));
+        if (clearOnlinePrice) {
+            m.setOnlinePrice(null);
+        } else if (onlinePrice != null) {
+            if (onlinePrice < 0) throw new IllegalArgumentException("onlinePrice must be >= 0");
+            m.setOnlinePrice(onlinePrice);
+        }
+        if (availableOnline != null) m.setAvailableOnline(availableOnline);
+        if (availableDineIn != null) m.setAvailableDineIn(availableDineIn);
+        return menuItemRepo.save(m);
+    }
+
     // ── Price validation (called by OrderService) ─────────────────────────────
 
     /**
-     * Returns the correct effective price for an item.
+     * Returns the correct effective price for an item on the given menu.
      * Returns null if the item doesn't exist (let OrderService decide whether to reject).
      */
-    public Integer effectivePrice(String itemId) {
+    public Integer effectivePrice(String itemId, boolean online) {
         return menuItemRepo.findById(itemId).map(m -> {
             MenuConfig cfg = getConfig();
-            return computePrice(m.getBasePrice(), m.getItemDiscountPercent(),
+            return computePrice(priceFor(m, online), m.getItemDiscountPercent(),
                     cfg.getGlobalDiscountPercent(), cfg.getGlobalMarkupPercent());
         }).orElse(null);
+    }
+
+    /** Name of the item if it exists but isn't on the given menu, else null. */
+    public String unavailableItemName(String itemId, boolean online) {
+        return menuItemRepo.findById(itemId)
+                .filter(m -> !availableOn(m, online))
+                .map(MenuItem::getName)
+                .orElse(null);
     }
 
     /** Returns the item's cost price, or null if the item doesn't exist or has none set. */
@@ -245,13 +302,22 @@ public class MenuService {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private Map<String, Object> toResponse(MenuItem m, int global, int markup, boolean includeCost) {
+    private static boolean availableOn(MenuItem m, boolean online) {
+        return online ? !Boolean.FALSE.equals(m.getAvailableOnline()) : !Boolean.FALSE.equals(m.getAvailableDineIn());
+    }
+
+    private static int priceFor(MenuItem m, boolean online) {
+        return online && m.getOnlinePrice() != null ? m.getOnlinePrice() : m.getBasePrice();
+    }
+
+    private Map<String, Object> toResponse(MenuItem m, int global, int markup, boolean online, boolean includeCost) {
+        int base = priceFor(m, online);
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("id", m.getId());
         r.put("name", m.getName());
         r.put("nameBn", m.getNameBn());
         r.put("category", m.getCategory());
-        r.put("basePrice", m.getBasePrice());
+        r.put("basePrice", base);
         r.put("itemDiscountPercent", m.getItemDiscountPercent());
         r.put("globalDiscountPercent", global);
         r.put("globalMarkupPercent", markup);
@@ -260,8 +326,8 @@ public class MenuService {
         // the markup: it was defaulting to raw basePrice as the strikethrough,
         // which silently hid the markup inside what looked like a bigger
         // discount than actually applied.
-        r.put("priceBeforeDiscount", applyMarkup(m.getBasePrice(), markup));
-        r.put("price", computePrice(m.getBasePrice(), m.getItemDiscountPercent(), global, markup));
+        r.put("priceBeforeDiscount", applyMarkup(base, markup));
+        r.put("price", computePrice(base, m.getItemDiscountPercent(), global, markup));
         r.put("isVeg", m.getIsVeg());
         r.put("outOfStock", m.getOutOfStock());
         r.put("active", m.getActive());
@@ -269,7 +335,13 @@ public class MenuService {
         r.put("prepTimeMinutes", m.getPrepTimeMinutes());
         // costPrice is deliberately never included in the customer-facing
         // response — only the partner endpoint sets includeCost=true.
-        if (includeCost) r.put("costPrice", m.getCostPrice());
+        if (includeCost) {
+            r.put("costPrice", m.getCostPrice());
+            r.put("onlinePrice", m.getOnlinePrice());
+            r.put("onlineEffectivePrice", computePrice(priceFor(m, true), m.getItemDiscountPercent(), global, markup));
+            r.put("availableOnline", availableOn(m, true));
+            r.put("availableDineIn", availableOn(m, false));
+        }
         return r;
     }
 

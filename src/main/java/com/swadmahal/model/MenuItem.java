@@ -64,6 +64,21 @@ public class MenuItem {
     @Column(name = "is_veg")
     private Boolean isVeg;
 
+    /**
+     * Price on the online menu (customer app). Null = same as basePrice.
+     * basePrice is the dine-in price (QR menu, counter/partner billing).
+     */
+    @Column(name = "online_price")
+    private Integer onlinePrice;
+
+    /** Shown on the online menu (customer app). */
+    @Column(name = "available_online", nullable = false, columnDefinition = "BIT(1) DEFAULT 1")
+    private Boolean availableOnline = true;
+
+    /** Shown on the dine-in menu (QR menu, counter/partner billing). */
+    @Column(name = "available_dine_in", nullable = false, columnDefinition = "BIT(1) DEFAULT 1")
+    private Boolean availableDineIn = true;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
