@@ -32,7 +32,7 @@ public class DeliveryChargeService {
 
     private final MenuConfigRepository menuConfigRepo;
 
-    @Value("${delivery.max-km:15}")
+    @Value("${delivery.max-km:12}")
     private double maxKm;
 
 
