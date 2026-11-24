@@ -25,6 +25,7 @@ import java.util.List;
 public class DeliveryChargeService {
 
     private static final double EARTH_RADIUS_KM = 6371.0;
+    private static final String OUTLET_TOWN = "Tarakeswar";
 
     @Value("${restaurant.pickup.latitude:22.8875596}")
     private double outletLatitude;
@@ -90,7 +91,8 @@ public class DeliveryChargeService {
      * closest to them (looked up around that edge point). A place close to
      * the edge is given as the spot itself ("around Dashghara"); one deeper
      * inside only as a landmark for the direction ("towards Champadanga"),
-     * since village entries are sparse in OpenStreetMap here.
+     * since village entries are sparse in OpenStreetMap here. {@code place}
+     * is that spot or landmark.
      */
     public Nearest nearestServiceable(double customerLatitude, double customerLongitude, PlaceLookup lookup) {
         // Just inside the edge, so the point itself still rounds as serviceable.
@@ -113,18 +115,19 @@ public class DeliveryChargeService {
         double lat = atPlace ? best.latitude() : edge[0];
         double lng = atPlace ? best.longitude() : edge[1];
         double km = Math.round(distanceKm(customerLatitude, customerLongitude, lat, lng) * 10) / 10.0;
-        String direction = compass(bearingDeg(customerLatitude, customerLongitude, lat, lng));
-        String message;
+        double towardsEdge = bearingDeg(customerLatitude, customerLongitude, lat, lng);
+        String direction = compass(towardsEdge);
         if (atPlace) {
-            message = String.format("The closest we deliver to you is around %s, about %.1f km to your %s.",
-                    best.name(), km, direction);
-        } else if (best != null) {
-            message = String.format("The closest we deliver to you is about %.1f km to your %s, towards %s.",
-                    km, direction, best.name());
-        } else {
-            message = String.format("The closest we deliver to you is about %.1f km to your %s.", km, direction);
+            return new Nearest(best.name(), lat, lng, km, direction, String.format(
+                    "The closest we deliver to you is around %s, about %.1f km to your %s.", best.name(), km, direction));
         }
-        return new Nearest(best != null ? best.name() : null, lat, lng, km, direction, message);
+        // The edge is on the straight line to the outlet, so the outlet's town is
+        // always the right way; a nearer place is used only if it's that way too.
+        String landmark = best != null && angleBetween(towardsEdge,
+                bearingDeg(customerLatitude, customerLongitude, best.latitude(), best.longitude())) <= 30
+                ? best.name() : OUTLET_TOWN;
+        return new Nearest(landmark, lat, lng, km, direction, String.format(
+                "The closest we deliver to you is about %.1f km to your %s, towards %s.", km, direction, landmark));
     }
 
     public Settings settings() {
@@ -150,7 +153,7 @@ public class DeliveryChargeService {
     }
 
     public String notServiceableMessage() {
-        return "Sorry, we only deliver within " + (int) maxKm + " km of our outlet in Tarakeswar.";
+        return "Sorry, we only deliver within " + (int) maxKm + " km of our outlet in " + OUTLET_TOWN + ".";
     }
 
     static double chargeFor(double km, Settings s) {
@@ -217,6 +220,11 @@ public class DeliveryChargeService {
         double lambda2 = lambda1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(phi1),
                 Math.cos(d) - Math.sin(phi1) * Math.sin(phi2));
         return new double[]{Math.toDegrees(phi2), Math.toDegrees(lambda2)};
+    }
+
+    static double angleBetween(double bearing1, double bearing2) {
+        double d = Math.abs(bearing1 - bearing2) % 360;
+        return d > 180 ? 360 - d : d;
     }
 
     static String compass(double bearing) {

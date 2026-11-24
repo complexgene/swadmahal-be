@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -79,10 +78,18 @@ class DeliveryChargeServiceTest {
     @Test
     void nearestFallsBackToTheEdgeOfTheRange() {
         DeliveryChargeService.Nearest n = service().nearestServiceable(23.07, 88.02, (lat, lng, r) -> List.of());
-        assertNull(n.place());
+        assertEquals("Tarakeswar", n.place());
         // 20.0 km away, edge at 14.7 km → 5.3 km south of the customer
         assertEquals(5.3, n.kmFromYou());
-        assertEquals("The closest we deliver to you is about 5.3 km to your south.", n.message());
+        assertEquals("The closest we deliver to you is about 5.3 km to your south, towards Tarakeswar.", n.message());
+    }
+
+    @Test
+    void landmarkOffToTheSideIsNotUsed() {
+        // In range but well west of the line from the customer to the outlet.
+        DeliveryChargeService.Nearest n = service().nearestServiceable(23.07, 88.02,
+                (lat, lng, r) -> List.of(new PlaceNameService.Place("Sideways", 22.97, 87.93)));
+        assertEquals("The closest we deliver to you is about 5.3 km to your south, towards Tarakeswar.", n.message());
     }
 
     @Test
