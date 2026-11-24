@@ -86,8 +86,11 @@ public class DeliveryChargeService {
 
     /**
      * For an address outside the range: the edge of the range in the
-     * customer's direction, then the named place inside the range that is
-     * closest to them (looked up around that edge point).
+     * customer's direction, and the named place inside the range that is
+     * closest to them (looked up around that edge point). A place close to
+     * the edge is given as the spot itself ("around Dashghara"); one deeper
+     * inside only as a landmark for the direction ("towards Champadanga"),
+     * since village entries are sparse in OpenStreetMap here.
      */
     public Nearest nearestServiceable(double customerLatitude, double customerLongitude, PlaceLookup lookup) {
         // Just inside the edge, so the point itself still rounds as serviceable.
@@ -97,7 +100,7 @@ public class DeliveryChargeService {
 
         PlaceNameService.Place best = null;
         double bestKm = Double.MAX_VALUE;
-        for (PlaceNameService.Place p : lookup.placesNear(edge[0], edge[1], 6)) {
+        for (PlaceNameService.Place p : lookup.placesNear(edge[0], edge[1], 10)) {
             if (distanceKm(outletLatitude, outletLongitude, p.latitude(), p.longitude()) > edgeKm) continue;
             double km = distanceKm(customerLatitude, customerLongitude, p.latitude(), p.longitude());
             if (km < bestKm) {
@@ -106,14 +109,21 @@ public class DeliveryChargeService {
             }
         }
 
-        double lat = best != null ? best.latitude() : edge[0];
-        double lng = best != null ? best.longitude() : edge[1];
+        boolean atPlace = best != null && distanceKm(edge[0], edge[1], best.latitude(), best.longitude()) <= 2.0;
+        double lat = atPlace ? best.latitude() : edge[0];
+        double lng = atPlace ? best.longitude() : edge[1];
         double km = Math.round(distanceKm(customerLatitude, customerLongitude, lat, lng) * 10) / 10.0;
         String direction = compass(bearingDeg(customerLatitude, customerLongitude, lat, lng));
-        String message = best != null
-                ? String.format("The closest we deliver to you is around %s, about %.1f km to your %s.",
-                        best.name(), km, direction)
-                : String.format("The closest we deliver to you is about %.1f km to your %s.", km, direction);
+        String message;
+        if (atPlace) {
+            message = String.format("The closest we deliver to you is around %s, about %.1f km to your %s.",
+                    best.name(), km, direction);
+        } else if (best != null) {
+            message = String.format("The closest we deliver to you is about %.1f km to your %s, towards %s.",
+                    km, direction, best.name());
+        } else {
+            message = String.format("The closest we deliver to you is about %.1f km to your %s.", km, direction);
+        }
         return new Nearest(best != null ? best.name() : null, lat, lng, km, direction, message);
     }
 

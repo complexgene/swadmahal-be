@@ -86,6 +86,15 @@ class DeliveryChargeServiceTest {
     }
 
     @Test
+    void placeDeepInsideTheRangeIsOnlyALandmark() {
+        // Only named place is ~6.7 km north of the outlet, ~8 km short of the edge.
+        DeliveryChargeService.Nearest n = service().nearestServiceable(23.07, 88.02,
+                (lat, lng, r) -> List.of(new PlaceNameService.Place("Town", 22.95, 88.02)));
+        assertEquals(5.3, n.kmFromYou());
+        assertEquals("The closest we deliver to you is about 5.3 km to your south, towards Town.", n.message());
+    }
+
+    @Test
     void compassPoints() {
         assertEquals("north", DeliveryChargeService.compass(0));
         assertEquals("north", DeliveryChargeService.compass(350));
