@@ -2,6 +2,7 @@ package com.swadmahal.controller;
 
 import com.swadmahal.service.CustomerJwtService;
 import com.swadmahal.service.DeliveryChargeService;
+import com.swadmahal.service.PlaceNameService;
 import com.swadmahal.service.RiderOtpService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +14,8 @@ import java.util.Map;
 /**
  * GET /v1/delivery/quote?lat=..&lng=.. — distance from the outlet and the
  * delivery charge for that address, shown in the customer's cart. The same
- * calculation is re-run server-side when the order is placed.
+ * calculation is re-run server-side when the order is placed. An address
+ * outside the range also gets {@code nearest}: the closest place we deliver to.
  *
  * GET/PATCH /v1/delivery/settings — partner app: { enabled, freeKm, perKmRate }
  * GET/PATCH /v1/delivery/rider-settings — partner app: { baseFee, baseKm, perKmRate }
@@ -26,6 +28,7 @@ public class DeliveryController {
 
     private final DeliveryChargeService deliveryChargeService;
     private final CustomerJwtService customerJwtService;
+    private final PlaceNameService placeNameService;
 
     @GetMapping("/quote")
     public ResponseEntity<DeliveryChargeService.Quote> quote(
@@ -33,7 +36,12 @@ public class DeliveryController {
             @RequestHeader(value = "Authorization", required = false) String authorization) {
         String phone = authorization != null && authorization.startsWith("Bearer ")
                 ? customerJwtService.validateAndGetPhone(authorization.substring(7)) : null;
-        return ResponseEntity.ok(deliveryChargeService.quote(lat, lng, RiderOtpService.REVIEWER_PHONE.equals(phone)));
+        DeliveryChargeService.Quote quote =
+                deliveryChargeService.quote(lat, lng, RiderOtpService.REVIEWER_PHONE.equals(phone));
+        if (!quote.serviceable()) {
+            quote = quote.withNearest(deliveryChargeService.nearestServiceable(lat, lng, placeNameService::placesNear));
+        }
+        return ResponseEntity.ok(quote);
     }
 
     @GetMapping("/settings")

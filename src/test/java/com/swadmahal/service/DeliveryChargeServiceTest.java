@@ -5,9 +5,11 @@ import com.swadmahal.repository.MenuConfigRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -58,6 +60,36 @@ class DeliveryChargeServiceTest {
         DeliveryChargeService.Quote q = service().quote(23.07, 88.02);
         assertEquals(false, q.serviceable());
         assertEquals(0.0, q.deliveryCharge());
+    }
+
+    @Test
+    void nearestPicksTheInRangePlaceClosestToTheCustomer() {
+        // Customer ~20 km due north; range 15 km → edge ~14.7 km north.
+        List<PlaceNameService.Place> places = List.of(
+                new PlaceNameService.Place("Inside", 23.01, 88.02),    // ~13.3 km from outlet, ~6.7 km from customer
+                new PlaceNameService.Place("Farther", 22.99, 88.03),   // inside, but farther from the customer
+                new PlaceNameService.Place("Outside", 23.04, 88.02));  // ~16.7 km from outlet, out of range
+        DeliveryChargeService.Nearest n = service().nearestServiceable(23.07, 88.02, (lat, lng, r) -> places);
+        assertEquals("Inside", n.place());
+        assertEquals(6.7, n.kmFromYou());
+        assertEquals("south", n.direction());
+        assertEquals("The closest we deliver to you is around Inside, about 6.7 km to your south.", n.message());
+    }
+
+    @Test
+    void nearestFallsBackToTheEdgeOfTheRange() {
+        DeliveryChargeService.Nearest n = service().nearestServiceable(23.07, 88.02, (lat, lng, r) -> List.of());
+        assertNull(n.place());
+        // 20.0 km away, edge at 14.7 km → 5.3 km south of the customer
+        assertEquals(5.3, n.kmFromYou());
+        assertEquals("The closest we deliver to you is about 5.3 km to your south.", n.message());
+    }
+
+    @Test
+    void compassPoints() {
+        assertEquals("north", DeliveryChargeService.compass(0));
+        assertEquals("north", DeliveryChargeService.compass(350));
+        assertEquals("south-west", DeliveryChargeService.compass(225));
     }
 
     @Test

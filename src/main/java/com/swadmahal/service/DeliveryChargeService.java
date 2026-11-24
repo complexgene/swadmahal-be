@@ -6,6 +6,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
  * Customer-facing delivery charge, by straight-line distance from the outlet:
  * the first {@code deliveryFreeKm} km are free, then {@code deliveryPerKmRate}
@@ -36,8 +38,27 @@ public class DeliveryChargeService {
     private double maxKm;
 
 
+    /** {@code nearest} is only filled in for an out-of-range address on the cart's quote. */
     public record Quote(double distanceKm, double deliveryCharge, double freeKm, double perKmRate,
-                        double maxKm, boolean serviceable, boolean chargeEnabled) {}
+                        double maxKm, boolean serviceable, boolean chargeEnabled, Nearest nearest) {
+        public Quote withNearest(Nearest n) {
+            return new Quote(distanceKm, deliveryCharge, freeKm, perKmRate, maxKm, serviceable, chargeEnabled, n);
+        }
+    }
+
+    /**
+     * The closest we deliver to an out-of-range customer: a named place inside
+     * the range if one is known ({@code place} null otherwise), how far it is
+     * from them, and which way ("south-west").
+     */
+    public record Nearest(String place, double latitude, double longitude, double kmFromYou,
+                          String direction, String message) {}
+
+    /** Named places near a point, e.g. {@link PlaceNameService#placesNear}. */
+    @FunctionalInterface
+    public interface PlaceLookup {
+        List<PlaceNameService.Place> placesNear(double lat, double lng, double radiusKm);
+    }
 
     public record Settings(boolean enabled, double freeKm, int perKmRate) {}
 
@@ -56,11 +77,44 @@ public class DeliveryChargeService {
         double roundedKm = Math.round(km * 10) / 10.0;
         Settings s = settings();
         if (reviewer) {
-            return new Quote(roundedKm, 0.0, s.freeKm(), s.perKmRate(), maxKm, true, s.enabled());
+            return new Quote(roundedKm, 0.0, s.freeKm(), s.perKmRate(), maxKm, true, s.enabled(), null);
         }
         boolean serviceable = roundedKm <= maxKm;
         return new Quote(roundedKm, serviceable ? chargeFor(roundedKm, s) : 0.0,
-                s.freeKm(), s.perKmRate(), maxKm, serviceable, s.enabled());
+                s.freeKm(), s.perKmRate(), maxKm, serviceable, s.enabled(), null);
+    }
+
+    /**
+     * For an address outside the range: the edge of the range in the
+     * customer's direction, then the named place inside the range that is
+     * closest to them (looked up around that edge point).
+     */
+    public Nearest nearestServiceable(double customerLatitude, double customerLongitude, PlaceLookup lookup) {
+        // Just inside the edge, so the point itself still rounds as serviceable.
+        double edgeKm = Math.max(0, maxKm - 0.3);
+        double bearing = bearingDeg(outletLatitude, outletLongitude, customerLatitude, customerLongitude);
+        double[] edge = destination(outletLatitude, outletLongitude, bearing, edgeKm);
+
+        PlaceNameService.Place best = null;
+        double bestKm = Double.MAX_VALUE;
+        for (PlaceNameService.Place p : lookup.placesNear(edge[0], edge[1], 6)) {
+            if (distanceKm(outletLatitude, outletLongitude, p.latitude(), p.longitude()) > edgeKm) continue;
+            double km = distanceKm(customerLatitude, customerLongitude, p.latitude(), p.longitude());
+            if (km < bestKm) {
+                best = p;
+                bestKm = km;
+            }
+        }
+
+        double lat = best != null ? best.latitude() : edge[0];
+        double lng = best != null ? best.longitude() : edge[1];
+        double km = Math.round(distanceKm(customerLatitude, customerLongitude, lat, lng) * 10) / 10.0;
+        String direction = compass(bearingDeg(customerLatitude, customerLongitude, lat, lng));
+        String message = best != null
+                ? String.format("The closest we deliver to you is around %s, about %.1f km to your %s.",
+                        best.name(), km, direction)
+                : String.format("The closest we deliver to you is about %.1f km to your %s.", km, direction);
+        return new Nearest(best != null ? best.name() : null, lat, lng, km, direction, message);
     }
 
     public Settings settings() {
@@ -131,6 +185,33 @@ public class DeliveryChargeService {
     static double riderFeeFor(double km, RiderSettings r) {
         if (km <= r.baseKm()) return r.baseFee();
         return r.baseFee() + Math.ceil(km - r.baseKm()) * r.perKmRate();
+    }
+
+    /** Initial great-circle bearing from point 1 to point 2, 0–360° clockwise from north. */
+    static double bearingDeg(double lat1, double lon1, double lat2, double lon2) {
+        double phi1 = Math.toRadians(lat1);
+        double phi2 = Math.toRadians(lat2);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double y = Math.sin(dLon) * Math.cos(phi2);
+        double x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLon);
+        return (Math.toDegrees(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    /** The point {@code km} away from (lat, lon) along {@code bearing}; returns {lat, lon}. */
+    static double[] destination(double lat, double lon, double bearing, double km) {
+        double d = km / EARTH_RADIUS_KM;
+        double b = Math.toRadians(bearing);
+        double phi1 = Math.toRadians(lat);
+        double lambda1 = Math.toRadians(lon);
+        double phi2 = Math.asin(Math.sin(phi1) * Math.cos(d) + Math.cos(phi1) * Math.sin(d) * Math.cos(b));
+        double lambda2 = lambda1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(phi1),
+                Math.cos(d) - Math.sin(phi1) * Math.sin(phi2));
+        return new double[]{Math.toDegrees(phi2), Math.toDegrees(lambda2)};
+    }
+
+    static String compass(double bearing) {
+        String[] names = {"north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"};
+        return names[(int) Math.round(bearing / 45) % 8];
     }
 
     /** Haversine great-circle distance. */
