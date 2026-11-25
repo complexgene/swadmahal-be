@@ -92,7 +92,7 @@ class ReferralServiceTest {
     void friendDiscountOnlyForReferredCustomerBeforeFirstRealOrder() {
         when(customers.findByPhone("new")).thenReturn(Optional.of(customer("new", "friend")));
         when(orders.findByMobileNumberOrderByOrderDateDesc("new")).thenReturn(List.of(order(OrderStatus.CANCELLED)));
-        assertEquals(20, service.firstOrderDiscount("new"));
+        assertEquals(30, service.firstOrderDiscount("new"));
 
         when(orders.findByMobileNumberOrderByOrderDateDesc("new")).thenReturn(List.of(order(OrderStatus.DELIVERED)));
         assertEquals(0, service.firstOrderDiscount("new"));
@@ -113,7 +113,7 @@ class ReferralServiceTest {
         ArgumentCaptor<PointsEntry> saved = ArgumentCaptor.forClass(PointsEntry.class);
         verify(points).save(saved.capture());
         assertEquals("me", saved.getValue().getPhone());
-        assertEquals(10, saved.getValue().getPoints());
+        assertEquals(30, saved.getValue().getPoints());
         assertEquals("EARN:friend", saved.getValue().getDedupeKey());
 
         when(points.existsByDedupeKey("EARN:friend")).thenReturn(true);

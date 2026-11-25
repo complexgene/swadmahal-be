@@ -41,8 +41,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ReferralService {
 
-    public static final int POINTS_PER_REFERRAL = 10;
-    public static final int FRIEND_DISCOUNT = 20;
+    public static final int POINTS_PER_REFERRAL = 30;
+    public static final int FRIEND_DISCOUNT = 30;
     public static final int MAX_REDEEM_PER_ORDER = 50;
     public static final int EXPIRY_DAYS = 90;
     public static final String SHARE_LINK = "https://sastabazaarcafe.in/app";
