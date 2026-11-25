@@ -14,6 +14,8 @@ public class PlaceOrderRequest {
     private Double savings;
     private String paymentMethod;
     private String promoCode;
+    /** Invite points the customer wants to spend (needs their login token). */
+    private Integer pointsToRedeem;
 
     // Present only when paymentMethod = "Razorpay" — verified server-side
     // against razorpay.key-secret before the order is persisted.

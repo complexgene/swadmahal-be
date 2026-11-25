@@ -51,6 +51,14 @@ public class Order {
     @Column(name = "savings")
     private Double savings;
 
+    /** Invite points spent on this order (1 point = ₹1), already taken off orderAmount. */
+    @Column(name = "points_redeemed")
+    private Integer pointsRedeemed;
+
+    /** First-order discount for a customer who joined with a friend's code, already taken off orderAmount. */
+    @Column(name = "referral_discount")
+    private Double referralDiscount;
+
     /** The promo code actually applied to this order, if any — null if no code was used/valid. */
     @Column(name = "promo_code", length = 30)
     private String promoCode;

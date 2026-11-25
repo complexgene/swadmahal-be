@@ -4,6 +4,7 @@ import com.swadmahal.dto.OrderResponse;
 import com.swadmahal.dto.PlaceOrderRequest;
 import com.swadmahal.model.OrderEvent;
 import com.swadmahal.model.OrderStatus;
+import com.swadmahal.service.CustomerJwtService;
 import com.swadmahal.service.OrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -21,12 +22,17 @@ import java.util.Set;
 public class OrderController {
 
     private final OrderService orderService;
+    private final CustomerJwtService customerJwtService;
 
     // POST /v1/orders/create
     @PostMapping("/create")
-    public ResponseEntity<Map<String, String>> placeOrder(@RequestBody PlaceOrderRequest request) {
+    public ResponseEntity<Map<String, String>> placeOrder(
+            @RequestBody PlaceOrderRequest request,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
         try {
-            String orderId = orderService.placeOrder(request);
+            String phone = authorization != null && authorization.startsWith("Bearer ")
+                    ? customerJwtService.validateAndGetPhone(authorization.substring(7)) : null;
+            String orderId = orderService.placeOrder(request, phone);
             return ResponseEntity.ok(Map.of("orderId", orderId));
         } catch (SecurityException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

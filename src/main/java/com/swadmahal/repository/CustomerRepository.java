@@ -14,6 +14,14 @@ import java.util.Optional;
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
     Optional<Customer> findByPhone(String phone);
 
+    Optional<Customer> findByReferralCodeIgnoreCase(String referralCode);
+
+    boolean existsByReferralDeviceId(String referralDeviceId);
+
+    long countByReferredBy(String referredBy);
+
+    List<Customer> findByReferredByIsNotNull();
+
     @Query("SELECT c FROM Customer c WHERE c.createdAt >= :from AND c.createdAt <= :to")
     List<Customer> findByDateRange(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

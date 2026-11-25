@@ -27,4 +27,19 @@ public class Customer {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /** This customer's own invite code, shared with friends (made on first use). */
+    @Column(name = "referral_code", length = 12, unique = true)
+    private String referralCode;
+
+    /** Phone of the customer whose code this customer entered, if any. */
+    @Column(name = "referred_by", length = 15)
+    private String referredBy;
+
+    @Column(name = "referred_at")
+    private LocalDateTime referredAt;
+
+    /** Install id the code was entered from — one device can't be referred twice. */
+    @Column(name = "referral_device_id", length = 64)
+    private String referralDeviceId;
 }

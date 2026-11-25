@@ -38,6 +38,7 @@ public class OrderService {
     private final MenuService menuService;
     private final MenuItemRepository menuItemRepo;
     private final PromoCodeRepository promoCodeRepo;
+    private final ReferralService referralService;
     private final RestTemplate restTemplate;
     private final DeliveryChargeService deliveryChargeService;
     private final RoadDistanceService roadDistanceService;
@@ -64,8 +65,16 @@ public class OrderService {
     @Value("${razorpay.key-secret}")
     private String razorpayKeySecret;
 
-    @Transactional
     public String placeOrder(PlaceOrderRequest request) {
+        return placeOrder(request, null);
+    }
+
+    /**
+     * @param authenticatedPhone phone from the customer's login token, if any —
+     *                           invite points are only spent for their owner.
+     */
+    @Transactional
+    public String placeOrder(PlaceOrderRequest request, String authenticatedPhone) {
         if ("Razorpay".equals(request.getPaymentMethod())) {
             verifyRazorpaySignature(request);
         }
@@ -196,8 +205,25 @@ public class OrderService {
                 order.setPromoCode(appliedPromo.getCode());
             }
         }
-        order.setOrderAmount(serverTotal - promoSavings);
-        order.setSavings((request.getSavings() != null ? request.getSavings() : 0.0) + promoSavings + deliveryWaived);
+        // Invite & earn: ₹ off a referred customer's first order, then any
+        // points they choose to spend — both on food only, never below ₹0.
+        double referralDiscount = 0.0;
+        int pointsRedeemed = 0;
+        String phone = order.getMobileNumber();
+        if (!isDineIn && phone != null && !"WALK-IN".equals(phone)) {
+            referralDiscount = Math.min(referralService.firstOrderDiscount(phone), serverTotal - promoSavings);
+            Integer wanted = request.getPointsToRedeem();
+            if (wanted != null && wanted > 0 && phone.equals(authenticatedPhone)) {
+                pointsRedeemed = referralService.redeem(phone, orderId, wanted,
+                        serverTotal - promoSavings - referralDiscount);
+            }
+        }
+        if (referralDiscount > 0) order.setReferralDiscount(referralDiscount);
+        if (pointsRedeemed > 0) order.setPointsRedeemed(pointsRedeemed);
+
+        order.setOrderAmount(serverTotal - promoSavings - referralDiscount - pointsRedeemed);
+        order.setSavings((request.getSavings() != null ? request.getSavings() : 0.0) + promoSavings + deliveryWaived
+                + referralDiscount + pointsRedeemed);
 
         order.setInstructions(request.getInstructions());
         order.setItems(items);
@@ -290,6 +316,8 @@ public class OrderService {
         sb.append(items.stream().mapToInt(OrderItem::getQuantity).sum()).append(" item(s) · ₹")
                 .append(rupees(order.getOrderAmount())).append(" · ").append(order.getPaymentMethod());
         if (order.getPromoCode() != null) sb.append(" · promo ").append(order.getPromoCode());
+        if (order.getReferralDiscount() != null) sb.append(String.format(" · friend code -₹%.0f", order.getReferralDiscount()));
+        if (order.getPointsRedeemed() != null) sb.append(" · ").append(order.getPointsRedeemed()).append(" points");
         if (order.getOrderType() == OrderType.DINE_IN) {
             sb.append(" · ").append(order.getDeliveryAddress());
         } else {
