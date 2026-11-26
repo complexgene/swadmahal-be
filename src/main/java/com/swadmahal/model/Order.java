@@ -51,6 +51,18 @@ public class Order {
     @Column(name = "savings")
     private Double savings;
 
+    /**
+     * 4-digit codes for online orders. The rider must enter the pickup code
+     * (shown only in the partner app) to mark the order picked up, and the
+     * delivery code (shown only to the customer) to mark it delivered — the
+     * rider backend checks both against these columns.
+     */
+    @Column(name = "pickup_otp", length = 4)
+    private String pickupOtp;
+
+    @Column(name = "delivery_otp", length = 4)
+    private String deliveryOtp;
+
     /** Invite points spent on this order (1 point = ₹1), already taken off orderAmount. */
     @Column(name = "points_redeemed")
     private Integer pointsRedeemed;

@@ -90,6 +90,10 @@ public class OrderService {
 
         Order order = new Order();
         order.setOrderId(orderId);
+        if (!isDineIn) {
+            order.setPickupOtp(fourDigitCode());
+            order.setDeliveryOtp(fourDigitCode());
+        }
         order.setOrderType(orderType);
         order.setMobileNumber(request.getMobileNumber() != null ? request.getMobileNumber() : "WALK-IN");
         order.setCustomerName(request.getCustomerName());
@@ -372,6 +376,30 @@ public class OrderService {
                 .stream()
                 .map(o -> OrderResponse.from(o, computePrepTime(o)))
                 .collect(Collectors.toList());
+    }
+
+    /** Pickup codes of the active orders, by order id — for the partner app only. */
+    public java.util.Map<String, String> activePickupOtps() {
+        java.util.Map<String, String> codes = new java.util.HashMap<>();
+        for (Order o : orderRepository.findActiveOrders()) {
+            if (o.getPickupOtp() != null) codes.put(o.getOrderId(), o.getPickupOtp());
+        }
+        return codes;
+    }
+
+    /** The delivery code, if {@code phone} is the customer who placed the order. */
+    public String deliveryOtpFor(String orderId, String phone) {
+        if (phone == null) return null;
+        return orderRepository.findByOrderId(orderId)
+                .filter(o -> phone.equals(o.getMobileNumber()))
+                .map(Order::getDeliveryOtp)
+                .orElse(null);
+    }
+
+    private static final java.security.SecureRandom OTP_RANDOM = new java.security.SecureRandom();
+
+    static String fourDigitCode() {
+        return String.format("%04d", OTP_RANDOM.nextInt(10000));
     }
 
     // Active dine-in orders only

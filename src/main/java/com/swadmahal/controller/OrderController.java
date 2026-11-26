@@ -30,9 +30,7 @@ public class OrderController {
             @RequestBody PlaceOrderRequest request,
             @RequestHeader(value = "Authorization", required = false) String authorization) {
         try {
-            String phone = authorization != null && authorization.startsWith("Bearer ")
-                    ? customerJwtService.validateAndGetPhone(authorization.substring(7)) : null;
-            String orderId = orderService.placeOrder(request, phone);
+            String orderId = orderService.placeOrder(request, phone(authorization));
             return ResponseEntity.ok(Map.of("orderId", orderId));
         } catch (SecurityException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -50,8 +48,13 @@ public class OrderController {
 
     // GET /v1/orders/{orderId}
     @GetMapping("/{orderId}")
-    public ResponseEntity<OrderResponse> getOrder(@PathVariable String orderId) {
-        return ResponseEntity.ok(orderService.getOrder(orderId));
+    public ResponseEntity<OrderResponse> getOrder(
+            @PathVariable String orderId,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        OrderResponse res = orderService.getOrder(orderId);
+        // The customer's delivery code, only for the customer's own login.
+        res.setDeliveryOtp(orderService.deliveryOtpFor(orderId, phone(authorization)));
+        return ResponseEntity.ok(res);
     }
 
     /**
@@ -99,7 +102,11 @@ public class OrderController {
      */
     @GetMapping("/active")
     public ResponseEntity<List<OrderResponse>> getActiveOrders() {
-        return ResponseEntity.ok(orderService.getActiveOrders());
+        List<OrderResponse> orders = orderService.getActiveOrders();
+        // Pickup codes go to the partner app only — staff tell the rider at handover.
+        Map<String, String> codes = orderService.activePickupOtps();
+        orders.forEach(o -> o.setPickupOtp(codes.get(o.getOrderId())));
+        return ResponseEntity.ok(orders);
     }
 
     /**
@@ -216,5 +223,10 @@ public class OrderController {
             orderService.updateStatus(orderId, status, null, null, null, OrderEvent.Actor.PARTNER, null);
         }
         return ResponseEntity.ok(Map.of("updated", orderId, "status", status.name()));
+    }
+
+    private String phone(String authorization) {
+        return authorization != null && authorization.startsWith("Bearer ")
+                ? customerJwtService.validateAndGetPhone(authorization.substring(7)) : null;
     }
 }
