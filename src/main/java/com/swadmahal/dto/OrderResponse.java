@@ -39,6 +39,8 @@ public class OrderResponse {
     private String pickupOtp;
     /** Only filled in for the order's own customer (checked against their login). */
     private String deliveryOtp;
+    /** Only filled in for the partner app's cancelled-orders list. */
+    private String returnOtp;
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 

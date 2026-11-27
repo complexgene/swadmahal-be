@@ -63,6 +63,14 @@ public class Order {
     @Column(name = "delivery_otp", length = 4)
     private String deliveryOtp;
 
+    /**
+     * Made when an order is cancelled after the rider picked it up: staff
+     * give it to the rider once the food is back, and only then can the rider
+     * close the trip (shown in the partner app only).
+     */
+    @Column(name = "return_otp", length = 4)
+    private String returnOtp;
+
     /** Invite points spent on this order (1 point = ₹1), already taken off orderAmount. */
     @Column(name = "points_redeemed")
     private Integer pointsRedeemed;

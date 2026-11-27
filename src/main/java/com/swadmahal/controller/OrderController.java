@@ -155,7 +155,11 @@ public class OrderController {
     public ResponseEntity<List<OrderResponse>> getCancelledToday(
             @RequestParam(required = false) String date) {
         LocalDate d = date != null ? LocalDate.parse(date) : LocalDate.now();
-        return ResponseEntity.ok(orderService.getCancelledOrdersByDate(d));
+        List<OrderResponse> orders = orderService.getCancelledOrdersByDate(d);
+        // Return codes (food coming back after pickup) go to the partner app only.
+        Map<String, String> codes = orderService.returnOtps(d);
+        orders.forEach(o -> o.setReturnOtp(codes.get(o.getOrderId())));
+        return ResponseEntity.ok(orders);
     }
 
     /**

@@ -378,6 +378,31 @@ public class OrderService {
                 .collect(Collectors.toList());
     }
 
+    /** Return codes of cancelled orders on a day, by order id — for the partner app only. */
+    public java.util.Map<String, String> returnOtps(java.time.LocalDate day) {
+        java.util.Map<String, String> codes = new java.util.HashMap<>();
+        for (OrderResponse r : getCancelledOrdersByDate(day)) {
+            orderRepository.findByOrderId(r.getOrderId())
+                    .map(Order::getReturnOtp)
+                    .ifPresent(code -> codes.put(r.getOrderId(), code));
+        }
+        return codes;
+    }
+
+    /**
+     * Tells the rider backend an online order was cancelled: a rider who
+     * hasn't picked it up yet is released; one who has is told to bring the
+     * food back. Best effort — a failure is logged, not thrown.
+     */
+    private void notifyRiderBackendCancelled(String orderId) {
+        try {
+            restTemplate.postForObject(riderBackendUrl + "/api/internal/orders/" + orderId + "/cancelled",
+                    java.util.Map.of(), java.util.Map.class);
+        } catch (Exception e) {
+            log.warn("Could not tell the rider backend order {} was cancelled: {}", orderId, e.getMessage());
+        }
+    }
+
     /** Pickup codes of the active orders, by order id — for the partner app only. */
     public java.util.Map<String, String> activePickupOtps() {
         java.util.Map<String, String> codes = new java.util.HashMap<>();
@@ -452,6 +477,11 @@ public class OrderService {
     public void updateStatus(String orderId, OrderStatus status, Long riderId, String riderName, String riderPhone,
                              OrderEvent.Actor actor, String detail) {
         String from = orderEventService.currentStatus(orderId);
+        if ("CANCELLED".equals(from) && actor == OrderEvent.Actor.RIDER) {
+            // A rider app that hadn't heard about the cancellation yet must not revive it.
+            log.warn("Order {} is cancelled — ignoring rider update to {}", orderId, status);
+            return;
+        }
         int rows = orderRepository.updateStatusDirect(orderId, status.name(), riderId, riderName, riderPhone, LocalDateTime.now());
         if (rows == 0) throw new IllegalArgumentException("Order not found: " + orderId);
         log.info("Order {} status updated to {}", orderId, status);
@@ -517,6 +547,7 @@ public class OrderService {
         updateStatus(orderId, OrderStatus.CANCELLED, null, null, null, OrderEvent.Actor.CUSTOMER,
                 "Cancelled by the customer within the cancel window");
         fcmService.sendToPartner("❌ Order cancelled", "Customer cancelled order " + orderId + " — do not prepare/send.");
+        if (order.getOrderType() == OrderType.ONLINE) notifyRiderBackendCancelled(orderId);
         log.info("Order {} cancelled by customer within cancel window", orderId);
     }
 
@@ -538,9 +569,23 @@ public class OrderService {
             throw new IllegalStateException("Order already completed — cannot cancel");
         }
 
+        boolean pickedUp = order.getOrderStatus() == OrderStatus.PICKED_UP;
+        if (pickedUp) {
+            // The rider has the food — they can only close the trip by bringing it
+            // back and entering this code, which staff give them at the counter.
+            // Saved before the status change: updateStatus writes the status with
+            // a direct UPDATE, which a later save of this entity would undo.
+            order.setReturnOtp(fourDigitCode());
+            orderRepository.saveAndFlush(order);
+        }
         updateStatus(orderId, OrderStatus.CANCELLED, null, null, null, OrderEvent.Actor.PARTNER,
                 reason != null && !reason.isBlank() ? "Reason: " + reason.trim() : "No reason given");
         log.info("Order {} cancelled by restaurant (reason: {})", orderId, reason);
+        if (pickedUp) {
+            orderEventService.record(orderId, OrderEvent.Type.STATUS, OrderEvent.Actor.SYSTEM, null, null,
+                    "Rider must return the food — return code issued");
+        }
+        if (order.getOrderType() == OrderType.ONLINE) notifyRiderBackendCancelled(orderId);
 
         if (order.getOrderType() == OrderType.ONLINE) {
             String body = "Sorry, your order " + orderId + " has been cancelled by the restaurant"
