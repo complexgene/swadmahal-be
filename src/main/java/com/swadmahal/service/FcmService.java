@@ -246,6 +246,14 @@ public class FcmService {
      *
      * @return true if the push or SMS was accepted for delivery
      */
+    /** Push only (no SMS fallback) to one customer's registered device; true if accepted. */
+    public boolean pushToCustomer(String mobileNumber, String title, String body) {
+        if (mobileNumber == null || mobileNumber.isBlank()) return false;
+        return customerTokenRepo.findByMobileNumber(mobileNumber)
+                .map(t -> sendPushToTokens(title, body, List.of(t.getFcmToken())) > 0)
+                .orElse(false);
+    }
+
     public boolean notifyCustomer(String mobileNumber, String title, String body) {
         if (mobileNumber == null || mobileNumber.isBlank()) return false;
         String token = customerTokenRepo.findByMobileNumber(mobileNumber)

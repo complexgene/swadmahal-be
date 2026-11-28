@@ -3,7 +3,10 @@ package com.swadmahal.controller;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.swadmahal.service.CampaignService;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,9 +25,16 @@ public class CustomerReachController {
 
     private final JdbcTemplate jdbc;
 
-    public record Person(String phone, String name, int orders, String lastOrder, boolean loggedIn) {}
+    /**
+     * app: PUSH (app registered for notifications), APP_NO_PUSH (logged in
+     * but no push token), NO_APP (never logged in).
+     */
+    public record Person(String phone, String name, int orders, int onlineOrders, int dineInOrders,
+                         String lastOrder, Integer daysSinceLastOrder, boolean loggedIn, String app) {}
 
-    public record Reach(int canNotify, int cannotNotify, List<Person> withoutPush) {}
+    public record Reach(int canNotify, int cannotNotify, List<Person> withoutPush, List<Person> customers) {}
+
+    private final CampaignService campaignService;
 
     @GetMapping("/reach")
     public ResponseEntity<Reach> reach() {
@@ -34,24 +44,49 @@ public class CustomerReachController {
 
         Map<String, Person> people = new LinkedHashMap<>();
         jdbc.query("""
-                SELECT mobile_number, MAX(customer_name) AS name, COUNT(*) AS n, MAX(order_date) AS last
+                SELECT mobile_number, MAX(customer_name) AS name, COUNT(*) AS n,
+                       SUM(order_type = 'ONLINE') AS online, SUM(order_type = 'DINE_IN') AS dine,
+                       MAX(order_date) AS last, DATEDIFF(CURDATE(), MAX(order_date)) AS days
                 FROM orders
-                WHERE mobile_number REGEXP '^[6-9][0-9]{9}$'
+                WHERE mobile_number REGEXP '^[6-9][0-9]{9}$' AND order_status <> 'CANCELLED'
                 GROUP BY mobile_number
                 ORDER BY MAX(order_date) DESC""", rs -> {
             String phone = rs.getString("mobile_number");
-            people.put(phone, new Person(phone, rs.getString("name"), rs.getInt("n"),
-                    rs.getString("last") != null ? rs.getString("last").substring(0, 10) : null,
-                    loggedIn.contains(phone)));
+            people.put(phone, person(phone, rs.getString("name"), rs.getInt("n"), rs.getInt("online"),
+                    rs.getInt("dine"), rs.getString("last") != null ? rs.getString("last").substring(0, 10) : null,
+                    rs.getInt("days"), loggedIn.contains(phone), withToken.contains(phone)));
         });
-        jdbc.query("SELECT phone, name, created_at FROM customers WHERE phone REGEXP '^[6-9][0-9]{9}$'", rs -> {
+        jdbc.query("SELECT phone, name FROM customers WHERE phone REGEXP '^[6-9][0-9]{9}$'", rs -> {
             String phone = rs.getString("phone");
-            people.putIfAbsent(phone, new Person(phone, rs.getString("name"), 0, null, true));
+            people.putIfAbsent(phone, person(phone, rs.getString("name"), 0, 0, 0, null, null, true,
+                    withToken.contains(phone)));
         });
         people.remove("9999999999");                       // App Store reviewer test account
 
-        List<Person> without = people.values().stream().filter(p -> !withToken.contains(p.phone())).toList();
-        int canNotify = (int) people.keySet().stream().filter(withToken::contains).count();
-        return ResponseEntity.ok(new Reach(canNotify, without.size(), without));
+        List<Person> all = new ArrayList<>(people.values());
+        List<Person> without = all.stream().filter(p -> !"PUSH".equals(p.app())).toList();
+        return ResponseEntity.ok(new Reach(all.size() - without.size(), without.size(), without, all));
+    }
+
+    private static Person person(String phone, String name, int orders, int online, int dine, String last,
+                                 Integer days, boolean loggedIn, boolean hasToken) {
+        return new Person(phone, name, orders, online, dine, last, days, loggedIn,
+                hasToken ? "PUSH" : loggedIn ? "APP_NO_PUSH" : "NO_APP");
+    }
+
+    /**
+     * POST /v1/audit/customers/message {phones[], title, message, dryRun}
+     * Push for customers with the app, SMS for the rest; dryRun only counts.
+     */
+    @PostMapping("/message")
+    public ResponseEntity<?> message(@RequestBody Map<String, Object> body) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<String> phones = (List<String>) body.getOrDefault("phones", List.of());
+            return ResponseEntity.ok(campaignService.send(phones, (String) body.get("title"),
+                    (String) body.get("message"), Boolean.TRUE.equals(body.get("dryRun"))));
+        } catch (IllegalArgumentException | ClassCastException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", String.valueOf(e.getMessage())));
+        }
     }
 }
