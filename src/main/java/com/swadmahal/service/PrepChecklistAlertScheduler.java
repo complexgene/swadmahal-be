@@ -52,6 +52,13 @@ public class PrepChecklistAlertScheduler {
     /** A slot alongside its parent item, for labeling in alert text. */
     private record SlotWithItem(PrepChecklistSlot slot, PrepChecklistItem item) {}
 
+    /**
+     * The half-hourly prep reminders are paused (the partner app's Status tab
+     * is hidden too). Set prep.alerts.enabled=true (env PREP_ALERTS_ENABLED) to resume.
+     */
+    @org.springframework.beans.factory.annotation.Value("${prep.alerts.enabled:false}")
+    private boolean alertsEnabled;
+
     private List<SlotWithItem> allSlots() {
         return prepChecklistService.getChecklist().stream()
                 .flatMap(item -> item.getSlots().stream().map(slot -> new SlotWithItem(slot, item)))
@@ -71,6 +78,7 @@ public class PrepChecklistAlertScheduler {
         lockAtMostFor = "PT2M"
     )
     public void checkAndAlertIfDelayed() {
+        if (!alertsEnabled) return;
         ZonedDateTime now = ZonedDateTime.now(IST);
         if (now.toLocalTime().isBefore(DELAY_CHECK_START)) return;
 
@@ -100,6 +108,7 @@ public class PrepChecklistAlertScheduler {
         lockAtMostFor = "PT2M"
     )
     public void checkAndAlertIfPending() {
+        if (!alertsEnabled) return;
         ZonedDateTime now = ZonedDateTime.now(IST);
         if (now.toLocalTime().isBefore(ALERT_START)) return;
 
