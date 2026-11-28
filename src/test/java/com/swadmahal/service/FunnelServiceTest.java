@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -44,7 +45,7 @@ class FunnelServiceTest {
                 order(OrderType.DINE_IN, OrderStatus.SERVED)));
         when(orderRepo.findByDateRange(eq(LocalDateTime.of(2026, 11, 16, 18, 30)), any())).thenReturn(List.of());
 
-        FunnelService.Funnel f = new FunnelService(funnelRepo, orderRepo).funnel(day);
+        FunnelService.Funnel f = new FunnelService(funnelRepo, orderRepo, mock(org.springframework.jdbc.core.JdbcTemplate.class)).funnel(day);
 
         assertEquals(LocalDate.of(2026, 11, 17), f.comparedWith());
         assertEquals(List.of("APP_OPEN", "MENU_BROWSE", "ADD_TO_CART", "CHECKOUT", "ORDER_PLACED", "DELIVERED"),
@@ -53,5 +54,34 @@ class FunnelServiceTest {
         assertEquals(0, f.steps().get(1).count());
         assertEquals(2, f.steps().get(4).count());
         assertEquals(1, f.steps().get(5).count());
+    }
+
+    private static FunnelEvent ev(String visitor, FunnelEvent.Stage stage, String phone) {
+        FunnelEvent e = new FunnelEvent();
+        e.setVisitorId(visitor);
+        e.setStage(stage);
+        e.setPhone(phone);
+        return e;
+    }
+
+    @Test
+    void dropOffsListLoggedInNonBuyersByFurthestStep() {
+        FunnelEventRepository funnelRepo = mock(FunnelEventRepository.class);
+        org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        LocalDate day = LocalDate.of(2026, 11, 28);
+        when(funnelRepo.findByDay(day)).thenReturn(List.of(
+                ev("v1", FunnelEvent.Stage.APP_OPEN, "9000000001"),
+                ev("v1", FunnelEvent.Stage.ADD_TO_CART, "9000000001"),   // furthest for v1
+                ev("v2", FunnelEvent.Stage.CHECKOUT, "9000000002"),      // ordered → left out
+                ev("v3", FunnelEvent.Stage.MENU_BROWSE, null),           // not logged in → counted only
+                ev("v4", FunnelEvent.Stage.APP_OPEN, "9000000004")));
+        when(jdbc.queryForList(contains("order_type = 'ONLINE'"), eq(String.class), eq(day)))
+                .thenReturn(List.of("9000000002"));
+
+        FunnelService.DropOffs d = new FunnelService(funnelRepo, mock(OrderRepository.class), jdbc).dropOffs(day);
+
+        assertEquals(1, d.anonymous());
+        assertEquals(List.of("9000000001", "9000000004"), d.people().stream().map(FunnelService.DropOff::phone).toList());
+        assertEquals("ADD_TO_CART", d.people().get(0).furthest());
     }
 }

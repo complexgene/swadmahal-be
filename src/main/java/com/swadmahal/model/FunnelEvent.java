@@ -11,7 +11,9 @@ import java.time.LocalDateTime;
  * One customer-app install reaching one step of the ordering funnel on one
  * day (Asia/Kolkata). Unique per (day, stage, visitor), so each count in the
  * partner app's Funnel tab is a number of people, not of taps. The visitor id
- * is a random id the app generates on install — no phone or name is stored.
+ * is a random id the app generates on install; the phone is filled in when the
+ * customer is logged in (from their token), so staff can call people who
+ * browsed but didn't order.
  */
 @Data
 @NoArgsConstructor
@@ -38,6 +40,9 @@ public class FunnelEvent {
 
     @Column(name = "visitor_id", nullable = false, length = 64)
     private String visitorId;
+
+    @Column(name = "phone", length = 15)
+    private String phone;
 
     @Column(name = "platform", length = 10)
     private String platform;
