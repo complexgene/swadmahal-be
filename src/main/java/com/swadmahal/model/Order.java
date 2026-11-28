@@ -71,6 +71,14 @@ public class Order {
     @Column(name = "return_otp", length = 4)
     private String returnOtp;
 
+    /** Who cancelled: CUSTOMER, RESTAURANT or NO_RIDER (no delivery partner took it). */
+    @Column(name = "cancelled_by", length = 12)
+    private String cancelledBy;
+
+    /** Shown to the customer and in the partner app's Cancelled tab. */
+    @Column(name = "cancel_reason", length = 255)
+    private String cancelReason;
+
     /** Invite points spent on this order (1 point = ₹1), already taken off orderAmount. */
     @Column(name = "points_redeemed")
     private Integer pointsRedeemed;

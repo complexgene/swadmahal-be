@@ -40,6 +40,7 @@ public class OrderService {
     private final PromoCodeRepository promoCodeRepo;
     private final ReferralService referralService;
     private final RestTemplate restTemplate;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final DeliveryChargeService deliveryChargeService;
     private final RoadDistanceService roadDistanceService;
     private final OutletService outletService;
@@ -484,6 +485,11 @@ public class OrderService {
         }
         int rows = orderRepository.updateStatusDirect(orderId, status.name(), riderId, riderName, riderPhone, LocalDateTime.now());
         if (rows == 0) throw new IllegalArgumentException("Order not found: " + orderId);
+        if (status == OrderStatus.CANCELLED && actor == OrderEvent.Actor.RIDER) {
+            // The rider backend cancels only when no delivery partner took the order in time.
+            jdbc.update("UPDATE orders SET cancelled_by = 'NO_RIDER', cancel_reason = ? WHERE order_id = ? AND cancelled_by IS NULL",
+                    "No delivery partner was available", orderId);
+        }
         log.info("Order {} status updated to {}", orderId, status);
         orderEventService.record(orderId, OrderEvent.Type.STATUS, actor, from, status.name(), detail);
 
@@ -544,6 +550,11 @@ public class OrderService {
             throw new IllegalStateException("Cancellation window has passed");
         }
 
+        // Saved before the status change: updateStatus writes the status with a
+        // direct UPDATE, which a later save of this entity would undo.
+        order.setCancelledBy("CUSTOMER");
+        order.setCancelReason("Cancelled by the customer");
+        orderRepository.saveAndFlush(order);
         updateStatus(orderId, OrderStatus.CANCELLED, null, null, null, OrderEvent.Actor.CUSTOMER,
                 "Cancelled by the customer within the cancel window");
         fcmService.sendToPartner("❌ Order cancelled", "Customer cancelled order " + orderId + " — do not prepare/send.");
@@ -570,14 +581,14 @@ public class OrderService {
         }
 
         boolean pickedUp = order.getOrderStatus() == OrderStatus.PICKED_UP;
-        if (pickedUp) {
-            // The rider has the food — they can only close the trip by bringing it
-            // back and entering this code, which staff give them at the counter.
-            // Saved before the status change: updateStatus writes the status with
-            // a direct UPDATE, which a later save of this entity would undo.
-            order.setReturnOtp(fourDigitCode());
-            orderRepository.saveAndFlush(order);
-        }
+        // The rider has the food — they can only close the trip by bringing it
+        // back and entering the return code, which staff give them at the counter.
+        // Saved before the status change: updateStatus writes the status with
+        // a direct UPDATE, which a later save of this entity would undo.
+        if (pickedUp) order.setReturnOtp(fourDigitCode());
+        order.setCancelledBy("RESTAURANT");
+        order.setCancelReason(reason != null && !reason.isBlank() ? reason.trim() : "Cancelled by the restaurant");
+        orderRepository.saveAndFlush(order);
         updateStatus(orderId, OrderStatus.CANCELLED, null, null, null, OrderEvent.Actor.PARTNER,
                 reason != null && !reason.isBlank() ? "Reason: " + reason.trim() : "No reason given");
         log.info("Order {} cancelled by restaurant (reason: {})", orderId, reason);

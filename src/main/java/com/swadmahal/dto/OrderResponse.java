@@ -41,6 +41,9 @@ public class OrderResponse {
     private String deliveryOtp;
     /** Only filled in for the partner app's cancelled-orders list. */
     private String returnOtp;
+    /** CUSTOMER, RESTAURANT or NO_RIDER — set on cancelled orders. */
+    private String cancelledBy;
+    private String cancelReason;
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -69,6 +72,8 @@ public class OrderResponse {
         res.setPickedUpAt(order.getPickedUpAt() != null ? order.getPickedUpAt().format(FORMATTER) : null);
         res.setDeliveredAt(order.getDeliveredAt() != null ? order.getDeliveredAt().format(FORMATTER) : null);
         res.setInstructions(order.getInstructions());
+        res.setCancelledBy(order.getCancelledBy());
+        res.setCancelReason(order.getCancelReason());
         res.setItems(order.getItems());
         return res;
     }
