@@ -30,7 +30,8 @@ public class CustomerReachController {
      * but no push token), NO_APP (never logged in).
      */
     public record Person(String phone, String name, int orders, int onlineOrders, int dineInOrders,
-                         String lastOrder, Integer daysSinceLastOrder, boolean loggedIn, String app) {}
+                         String lastOrder, Integer daysSinceLastOrder, boolean loggedIn, String app,
+                         boolean iosWaitlist) {}
 
     public record Reach(int canNotify, int cannotNotify, List<Person> withoutPush, List<Person> customers) {}
 
@@ -61,6 +62,18 @@ public class CustomerReachController {
             people.putIfAbsent(phone, person(phone, rs.getString("name"), 0, 0, 0, null, null, true,
                     withToken.contains(phone)));
         });
+        // iPhone waitlist (website "Notify me"): flag known customers, add the rest.
+        Set<String> waitlist = new HashSet<>();
+        jdbc.query("SELECT phone, name FROM ios_waitlist", rs -> {
+            String phone = rs.getString("phone");
+            waitlist.add(phone);
+            people.putIfAbsent(phone, person(phone, rs.getString("name"), 0, 0, 0, null, null,
+                    loggedIn.contains(phone), withToken.contains(phone)));
+        });
+        people.replaceAll((phone, p) -> waitlist.contains(phone)
+                ? new Person(p.phone(), p.name(), p.orders(), p.onlineOrders(), p.dineInOrders(), p.lastOrder(),
+                        p.daysSinceLastOrder(), p.loggedIn(), p.app(), true)
+                : p);
         people.remove("9999999999");                       // App Store reviewer test account
 
         List<Person> all = new ArrayList<>(people.values());
@@ -71,7 +84,7 @@ public class CustomerReachController {
     private static Person person(String phone, String name, int orders, int online, int dine, String last,
                                  Integer days, boolean loggedIn, boolean hasToken) {
         return new Person(phone, name, orders, online, dine, last, days, loggedIn,
-                hasToken ? "PUSH" : loggedIn ? "APP_NO_PUSH" : "NO_APP");
+                hasToken ? "PUSH" : loggedIn ? "APP_NO_PUSH" : "NO_APP", false);
     }
 
     /**
