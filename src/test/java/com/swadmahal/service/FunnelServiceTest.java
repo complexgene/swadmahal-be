@@ -84,4 +84,28 @@ class FunnelServiceTest {
         assertEquals(List.of("9000000001", "9000000004"), d.people().stream().map(FunnelService.DropOff::phone).toList());
         assertEquals("ADD_TO_CART", d.people().get(0).furthest());
     }
+
+    @Test
+    void peopleOverARangeKeepFurthestStepAndOrderedFlag() {
+        FunnelEventRepository funnelRepo = mock(FunnelEventRepository.class);
+        org.springframework.jdbc.core.JdbcTemplate jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        LocalDate from = LocalDate.of(2026, 11, 24), to = LocalDate.of(2026, 11, 30);
+        FunnelEvent a1 = ev("v1", FunnelEvent.Stage.ADD_TO_CART, "9000000001"); a1.setDay(LocalDate.of(2026, 11, 26));
+        FunnelEvent a2 = ev("v1", FunnelEvent.Stage.APP_OPEN, "9000000001"); a2.setDay(LocalDate.of(2026, 11, 29));
+        FunnelEvent b = ev("v2", FunnelEvent.Stage.CHECKOUT, "9000000002"); b.setDay(LocalDate.of(2026, 11, 27));
+        FunnelEvent anon = ev("v3", FunnelEvent.Stage.MENU_BROWSE, null); anon.setDay(LocalDate.of(2026, 11, 28));
+        when(funnelRepo.findByDayBetween(from, to)).thenReturn(List.of(a1, a2, b, anon));
+        when(jdbc.queryForList(contains("BETWEEN"), eq(String.class), eq(from), eq(to))).thenReturn(List.of("9000000002"));
+
+        FunnelService.People p = new FunnelService(funnelRepo, mock(OrderRepository.class), jdbc).people(from, to);
+
+        assertEquals(2, p.people().size());
+        FunnelService.Person first = p.people().get(0);
+        assertEquals("9000000001", first.phone());
+        assertEquals("ADD_TO_CART", first.furthest());
+        assertEquals(LocalDate.of(2026, 11, 29), first.lastSeen());
+        assertEquals(false, first.ordered());
+        assertEquals(true, p.people().get(1).ordered());
+        assertEquals(1, p.anonymousByStep().get("MENU_BROWSE"));
+    }
 }

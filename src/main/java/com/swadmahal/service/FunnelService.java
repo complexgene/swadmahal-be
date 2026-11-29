@@ -69,6 +69,66 @@ public class FunnelService {
 
     public record DropOff(String phone, String name, String furthest, String platform) {}
 
+    /** One identified customer over a date range: furthest step, whether they ordered online, last day seen. */
+    public record Person(String phone, String name, String furthest, boolean ordered, LocalDate lastSeen) {}
+
+    /** Identified people, and anonymous (not logged in) installs counted per furthest step. */
+    public record People(LocalDate from, LocalDate to, List<Person> people, Map<String, Integer> anonymousByStep) {}
+
+    /**
+     * Everyone who used the app between [from] and [to] (inclusive, IST days):
+     * logged-in customers by phone with the furthest step they reached and
+     * whether they placed an online order in that range; the rest counted.
+     */
+    @Transactional(readOnly = true)
+    public People people(LocalDate from, LocalDate to) {
+        Map<String, FunnelEvent.Stage> furthest = new java.util.HashMap<>();
+        Map<String, String> phoneOf = new java.util.HashMap<>();
+        Map<String, LocalDate> lastSeen = new java.util.HashMap<>();
+        for (FunnelEvent e : funnelRepo.findByDayBetween(from, to)) {
+            furthest.merge(e.getVisitorId(), e.getStage(), (a, b) -> a.ordinal() >= b.ordinal() ? a : b);
+            if (e.getPhone() != null) phoneOf.put(e.getVisitorId(), e.getPhone());
+            lastSeen.merge(e.getVisitorId(), e.getDay(), (a, b) -> a.isAfter(b) ? a : b);
+        }
+        java.util.Set<String> ordered = new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT DISTINCT mobile_number FROM orders WHERE order_type = 'ONLINE' AND order_status <> 'CANCELLED'"
+                        + " AND DATE(order_date) BETWEEN ? AND ?", String.class, from, to));
+        Map<String, String> names = customerNames();
+
+        Map<String, Person> people = new java.util.LinkedHashMap<>();
+        Map<String, Integer> anonymous = new java.util.LinkedHashMap<>();
+        for (FunnelEvent.Stage s : FunnelEvent.Stage.values()) anonymous.put(s.name(), 0);
+        for (var entry : furthest.entrySet()) {
+            String phone = phoneOf.get(entry.getKey());
+            if (phone == null) {
+                anonymous.merge(entry.getValue().name(), 1, Integer::sum);
+                continue;
+            }
+            if ("9999999999".equals(phone)) continue;          // App Store reviewer test account
+            Person prev = people.get(phone);
+            FunnelEvent.Stage stage = entry.getValue();
+            LocalDate seen = lastSeen.get(entry.getKey());
+            if (prev != null) {
+                if (FunnelEvent.Stage.valueOf(prev.furthest()).ordinal() > stage.ordinal()) stage = FunnelEvent.Stage.valueOf(prev.furthest());
+                if (prev.lastSeen().isAfter(seen)) seen = prev.lastSeen();
+            }
+            people.put(phone, new Person(phone, names.get(phone), stage.name(), ordered.contains(phone), seen));
+        }
+        List<Person> list = new ArrayList<>(people.values());
+        list.sort((a, b) -> b.lastSeen().compareTo(a.lastSeen()));
+        return new People(from, to, list, anonymous);
+    }
+
+    private Map<String, String> customerNames() {
+        Map<String, String> names = new java.util.HashMap<>();
+        jdbc.query("SELECT mobile_number, MAX(customer_name) FROM orders GROUP BY mobile_number",
+                rs -> { names.put(rs.getString(1), rs.getString(2)); });
+        jdbc.query("SELECT phone, name FROM customers", rs -> {
+            if (rs.getString(2) != null && !rs.getString(2).isBlank()) names.put(rs.getString(1), rs.getString(2));
+        });
+        return names;
+    }
+
     public record DropOffs(LocalDate date, List<DropOff> people, int anonymous) {}
 
     /**

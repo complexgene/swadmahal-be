@@ -15,6 +15,8 @@ public interface FunnelEventRepository extends JpaRepository<FunnelEvent, Long> 
 
     List<FunnelEvent> findByDay(LocalDate day);
 
+    List<FunnelEvent> findByDayBetween(LocalDate from, LocalDate to);
+
     /** Attaches a phone to this install's earlier anonymous events. */
     @Modifying
     @Query("UPDATE FunnelEvent e SET e.phone = :phone WHERE e.visitorId = :visitorId AND e.phone IS NULL")

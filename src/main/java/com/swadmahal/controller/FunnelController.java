@@ -43,6 +43,18 @@ public class FunnelController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * GET /v1/funnel/people?from=&to= — identified customers over a range with
+     * their furthest step and whether they ordered (default: last 7 days, IST).
+     */
+    @GetMapping("/people")
+    public ResponseEntity<FunnelService.People> people(@RequestParam(required = false) String from,
+                                                       @RequestParam(required = false) String to) {
+        LocalDate end = to == null || to.isBlank() ? LocalDate.now(FunnelService.IST) : LocalDate.parse(to);
+        LocalDate start = from == null || from.isBlank() ? end.minusDays(6) : LocalDate.parse(from);
+        return ResponseEntity.ok(funnelService.people(start, end));
+    }
+
     /** GET /v1/funnel/dropoffs?date= — used the app that day but didn't order (default: today, IST). */
     @GetMapping("/dropoffs")
     public ResponseEntity<FunnelService.DropOffs> dropOffs(@RequestParam(required = false) String date) {
