@@ -149,6 +149,31 @@
       color: #bbb;
       text-decoration: underline;
     }
+    button.link-btn { width: 100%; border: none; font: inherit; text-align: left; cursor: pointer; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 10;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 20px; padding: 26px 22px 20px; max-width: 360px; width: 100%;
+      text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+    }
+    .modal h2 { font-size: 21px; margin-bottom: 6px; color: #1a1a1a; }
+    .modal p { font-size: 14px; color: #555; line-height: 1.5; }
+    .countdown { display: flex; justify-content: center; gap: 8px; margin: 18px 0 6px; }
+    .countdown div {
+      background: #fff1e0; border-radius: 12px; padding: 10px 0; width: 66px;
+    }
+    .countdown b { display: block; font-size: 24px; color: #e65c00; font-variant-numeric: tabular-nums; }
+    .countdown span { font-size: 11px; color: #7a3300; text-transform: uppercase; letter-spacing: 0.5px; }
+    .modal .wa-btn {
+      display: block; margin-top: 18px; padding: 14px; border-radius: 14px; background: #25d366;
+      color: #fff; font-weight: 700; text-decoration: none; font-size: 16px;
+    }
+    .modal .close-btn {
+      margin-top: 10px; background: none; border: none; color: #888; font-size: 14px; cursor: pointer; padding: 8px;
+    }
   </style>
 </head>
 <body>
@@ -169,10 +194,17 @@
       <a class="link-btn primary" href="/app/swadmahal.apk" download="swadmahal.apk">
         <div class="link-icon">📲</div>
         <div class="link-text">
-          <div class="link-title">Download the App</div>
-          <div class="link-sub">Android · order for home delivery · <span class="bn">অ্যাপ ডাউনলোড করুন</span></div>
+          <div class="link-title">Download Android app</div>
+          <div class="link-sub">Order for home delivery · <span class="bn">অ্যান্ড্রয়েড অ্যাপ ডাউনলোড করুন</span></div>
         </div>
       </a>
+      <button type="button" class="link-btn" id="ios-btn">
+        <div class="link-icon">📱</div>
+        <div class="link-text">
+          <div class="link-title">Download iOS app</div>
+          <div class="link-sub">For iPhone · <span class="bn">আইফোনের জন্য</span></div>
+        </div>
+      </button>
       <a class="link-btn" href="/download">
         <div class="link-icon">ℹ️</div>
         <div class="link-text">
@@ -198,5 +230,46 @@
 
     <div class="footer">© 2026 Swadmahal · <a href="/privacy-policy">Privacy Policy</a></div>
   </div>
+
+  <!-- iPhone app isn't on the App Store yet: countdown to launch + WhatsApp ordering meanwhile -->
+  <div class="modal-bg" id="ios-modal" role="dialog" aria-modal="true" aria-labelledby="ios-title">
+    <div class="modal">
+      <h2 id="ios-title">iPhone app coming soon</h2>
+      <p>Our iOS app goes live on the App Store in<br/><span class="bn">আইফোন অ্যাপ আসছে</span></p>
+      <div class="countdown" id="countdown">
+        <div><b id="cd-d">--</b><span>days</span></div>
+        <div><b id="cd-h">--</b><span>hrs</span></div>
+        <div><b id="cd-m">--</b><span>min</span></div>
+        <div><b id="cd-s">--</b><span>sec</span></div>
+      </div>
+      <p>Hungry now? Order on WhatsApp — we'll take it from there.<br/><span class="bn">এখনই অর্ডার করতে হোয়াটসঅ্যাপে মেসেজ করুন</span></p>
+      <a class="wa-btn" href="https://wa.me/919749083818?text=Hi%2C%20I%27d%20like%20to%20place%20an%20order" target="_blank" rel="noopener">💬 Order on WhatsApp</a>
+      <button type="button" class="close-btn" id="ios-close">Close</button>
+    </div>
+  </div>
+  <script>
+    (function () {
+      // Launch target: 14 Dec 2026, midnight India time.
+      var LAUNCH = new Date('2026-12-14T00:00:00+05:30').getTime();
+      var modal = document.getElementById('ios-modal');
+      var timer = null;
+      function pad(n) { return (n < 10 ? '0' : '') + n; }
+      function tick() {
+        var left = Math.max(0, LAUNCH - Date.now());
+        var s = Math.floor(left / 1000);
+        document.getElementById('cd-d').textContent = Math.floor(s / 86400);
+        document.getElementById('cd-h').textContent = pad(Math.floor(s % 86400 / 3600));
+        document.getElementById('cd-m').textContent = pad(Math.floor(s % 3600 / 60));
+        document.getElementById('cd-s').textContent = pad(s % 60);
+      }
+      function close() { modal.classList.remove('open'); clearInterval(timer); }
+      document.getElementById('ios-btn').addEventListener('click', function () {
+        tick(); timer = setInterval(tick, 1000); modal.classList.add('open');
+      });
+      document.getElementById('ios-close').addEventListener('click', close);
+      modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+    })();
+  </script>
 </body>
 </html>
