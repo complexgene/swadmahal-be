@@ -162,6 +162,24 @@
     }
     .modal h2 { font-size: 21px; margin-bottom: 6px; color: #1a1a1a; }
     .modal p { font-size: 14px; color: #555; line-height: 1.5; }
+    .soon-badge {
+      display: inline-block; background: #fff1e0; color: #e65c00; font-weight: 700; font-size: 12px;
+      letter-spacing: 0.6px; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; margin-bottom: 10px;
+    }
+    #notify-form { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+    #notify-form input {
+      width: 100%; padding: 13px 14px; border: 1.5px solid #e6d5c3; border-radius: 12px; font-size: 16px; font-family: inherit;
+    }
+    #notify-form input:focus { outline: none; border-color: #e65c00; }
+    .notify-btn {
+      padding: 14px; border: none; border-radius: 14px; background: #e65c00; color: #fff;
+      font-weight: 700; font-size: 16px; cursor: pointer; font-family: inherit;
+    }
+    .notify-btn:disabled { opacity: 0.75; }
+    .notify-msg { font-size: 13px; min-height: 18px; color: #666; }
+    .notify-msg.ok { color: #1b7f3b; font-weight: 600; }
+    .notify-msg.err { color: #c62828; }
+    .modal p.or { margin-top: 18px; }
     .countdown { display: flex; justify-content: center; gap: 8px; margin: 18px 0 6px; }
     .countdown div {
       background: #fff1e0; border-radius: 12px; padding: 10px 0; width: 66px;
@@ -233,43 +251,63 @@
   </div>
 
   <!-- iPhone app isn't on the App Store yet: countdown to launch + WhatsApp ordering meanwhile -->
+  <!-- iPhone app isn't on the App Store yet: collect "Notify me" numbers + WhatsApp ordering meanwhile -->
   <div class="modal-bg" id="ios-modal" role="dialog" aria-modal="true" aria-labelledby="ios-title">
     <div class="modal">
-      <h2 id="ios-title">iPhone app coming soon</h2>
-      <p>Our iOS app goes live on the App Store in<br/><span class="bn">আইফোন অ্যাপ আসছে</span></p>
-      <div class="countdown" id="countdown">
-        <div><b id="cd-d">--</b><span>days</span></div>
-        <div><b id="cd-h">--</b><span>hrs</span></div>
-        <div><b id="cd-m">--</b><span>min</span></div>
-        <div><b id="cd-s">--</b><span>sec</span></div>
-      </div>
-      <p>Hungry now? Order on WhatsApp — we'll take it from there.<br/><span class="bn">এখনই অর্ডার করতে হোয়াটসঅ্যাপে মেসেজ করুন</span></p>
+      <div class="soon-badge">Coming soon</div>
+      <h2 id="ios-title">Swadmahal for iPhone</h2>
+      <p>Our iPhone app is almost ready. Tap Notify me and we'll message you on WhatsApp the day it's live.<br/>
+        <span class="bn">আইফোন অ্যাপ চালু হলেই আমরা আপনাকে জানাব।</span></p>
+      <form id="notify-form" novalidate>
+        <input id="notify-name" type="text" placeholder="Your name (optional)" autocomplete="name" maxlength="100"/>
+        <input id="notify-phone" type="tel" inputmode="numeric" placeholder="Mobile number (optional — for an SMS)" autocomplete="tel" maxlength="14"/>
+        <button type="submit" class="notify-btn" id="notify-btn">🔔 Notify me</button>
+        <div class="notify-msg" id="notify-msg" aria-live="polite"></div>
+      </form>
+      <p class="or">Hungry now? <span class="bn">এখনই অর্ডার করতে</span></p>
       <a class="wa-btn" href="https://wa.me/919749083818?text=Hi%2C%20I%27d%20like%20to%20place%20an%20order" target="_blank" rel="noopener">💬 Order on WhatsApp</a>
       <button type="button" class="close-btn" id="ios-close">Close</button>
     </div>
   </div>
   <script>
     (function () {
-      // Launch target: 14 Dec 2026, midnight India time.
-      var LAUNCH = new Date('2026-12-14T00:00:00+05:30').getTime();
       var modal = document.getElementById('ios-modal');
-      var timer = null;
-      function pad(n) { return (n < 10 ? '0' : '') + n; }
-      function tick() {
-        var left = Math.max(0, LAUNCH - Date.now());
-        var s = Math.floor(left / 1000);
-        document.getElementById('cd-d').textContent = Math.floor(s / 86400);
-        document.getElementById('cd-h').textContent = pad(Math.floor(s % 86400 / 3600));
-        document.getElementById('cd-m').textContent = pad(Math.floor(s % 3600 / 60));
-        document.getElementById('cd-s').textContent = pad(s % 60);
-      }
-      function close() { modal.classList.remove('open'); clearInterval(timer); }
-      document.getElementById('ios-btn').addEventListener('click', function () {
-        tick(); timer = setInterval(tick, 1000); modal.classList.add('open');
-      });
+      var form = document.getElementById('notify-form');
+      var msg = document.getElementById('notify-msg');
+      var btn = document.getElementById('notify-btn');
+      function close() { modal.classList.remove('open'); }
+      document.getElementById('ios-btn').addEventListener('click', function () { modal.classList.add('open'); });
       document.getElementById('ios-close').addEventListener('click', close);
       modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+      // Notify me: save the number (if given) to the iPhone waitlist, then open
+      // WhatsApp with a ready message — opened straight from the tap so phone
+      // browsers don't block it; the save carries on in the background.
+      var WA_NOTIFY = 'https://wa.me/919749083818?text=' + encodeURIComponent(
+        'Hi Swadmahal, please let me know when the iPhone (iOS) app is live.');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var raw = document.getElementById('notify-phone').value;
+        var phone = raw.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
+        if (raw.trim() && !/^[6-9]\d{9}$/.test(phone)) {
+          msg.className = 'notify-msg err';
+          msg.textContent = 'Please enter a valid 10-digit mobile number, or leave it empty.';
+          return;
+        }
+        if (phone) {
+          try {
+            fetch('/v1/waitlist/ios', {
+              method: 'POST',
+              keepalive: true,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ phone: phone, name: document.getElementById('notify-name').value })
+            });
+          } catch (err) {}
+        }
+        msg.className = 'notify-msg ok';
+        msg.textContent = "Opening WhatsApp — send the message and we'll tell you when it's live.";
+        window.location.href = WA_NOTIFY;
+      });
     })();
   </script>
 </body>
