@@ -18,6 +18,20 @@ import java.util.Map;
 public class FeedbackController {
 
     private final FeedbackRepository feedbackRepo;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /**
+     * GET /v1/feedback/summary — {average, count} of customers' overall
+     * ratings, for the rating badge on the customer app's home screen.
+     */
+    @GetMapping("/summary")
+    public ResponseEntity<Map<String, Object>> summary() {
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT COUNT(service_rating) AS n, AVG(service_rating) AS avg FROM feedback WHERE service_rating > 0");
+        long count = ((Number) row.get("n")).longValue();
+        double avg = row.get("avg") == null ? 0 : ((Number) row.get("avg")).doubleValue();
+        return ResponseEntity.ok(Map.of("average", Math.round(avg * 10) / 10.0, "count", count));
+    }
 
     /**
      * Save feedback from the partner billing screen.
