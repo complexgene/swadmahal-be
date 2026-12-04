@@ -217,13 +217,13 @@
           <div class="link-sub">Order for home delivery · <span class="bn">অ্যান্ড্রয়েড অ্যাপ ডাউনলোড করুন</span></div>
         </div>
       </a>
-      <button type="button" class="link-btn" id="ios-btn">
+      <a class="link-btn" href="https://apps.apple.com/in/app/swadmahal/id6835446203" target="_blank" rel="noopener">
         <div class="link-icon">📱</div>
         <div class="link-text">
           <div class="link-title">Download iOS app</div>
-          <div class="link-sub">For iPhone · <span class="bn">আইফোনের জন্য</span></div>
+          <div class="link-sub">On the App Store · <span class="bn">আইফোনের জন্য</span></div>
         </div>
-      </button>
+      </a>
       <a class="link-btn" href="/download">
         <div class="link-icon">ℹ️</div>
         <div class="link-text">
@@ -250,65 +250,5 @@
     <div class="footer">© 2026 Swadmahal · <a href="/privacy-policy">Privacy Policy</a></div>
   </div>
 
-  <!-- iPhone app isn't on the App Store yet: countdown to launch + WhatsApp ordering meanwhile -->
-  <!-- iPhone app isn't on the App Store yet: collect "Notify me" numbers + WhatsApp ordering meanwhile -->
-  <div class="modal-bg" id="ios-modal" role="dialog" aria-modal="true" aria-labelledby="ios-title">
-    <div class="modal">
-      <div class="soon-badge">Coming soon</div>
-      <h2 id="ios-title">Swadmahal for iPhone</h2>
-      <p>Our iPhone app is almost ready. Tap Notify me and we'll message you on WhatsApp the day it's live.<br/>
-        <span class="bn">আইফোন অ্যাপ চালু হলেই আমরা আপনাকে জানাব।</span></p>
-      <form id="notify-form" novalidate>
-        <input id="notify-name" type="text" placeholder="Your name (optional)" autocomplete="name" maxlength="100"/>
-        <input id="notify-phone" type="tel" inputmode="numeric" placeholder="Mobile number (optional — for an SMS)" autocomplete="tel" maxlength="14"/>
-        <button type="submit" class="notify-btn" id="notify-btn">🔔 Notify me</button>
-        <div class="notify-msg" id="notify-msg" aria-live="polite"></div>
-      </form>
-      <p class="or">Hungry now? <span class="bn">এখনই অর্ডার করতে</span></p>
-      <a class="wa-btn" href="https://wa.me/919749083818?text=Hi%2C%20I%27d%20like%20to%20place%20an%20order" target="_blank" rel="noopener">💬 Order on WhatsApp</a>
-      <button type="button" class="close-btn" id="ios-close">Close</button>
-    </div>
-  </div>
-  <script>
-    (function () {
-      var modal = document.getElementById('ios-modal');
-      var form = document.getElementById('notify-form');
-      var msg = document.getElementById('notify-msg');
-      var btn = document.getElementById('notify-btn');
-      function close() { modal.classList.remove('open'); }
-      document.getElementById('ios-btn').addEventListener('click', function () { modal.classList.add('open'); });
-      document.getElementById('ios-close').addEventListener('click', close);
-      modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
-      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-      // Notify me: save the number (if given) to the iPhone waitlist, then open
-      // WhatsApp with a ready message — opened straight from the tap so phone
-      // browsers don't block it; the save carries on in the background.
-      var WA_NOTIFY = 'https://wa.me/919749083818?text=' + encodeURIComponent(
-        'Hi Swadmahal, please let me know when the iPhone (iOS) app is live.');
-      form.addEventListener('submit', function (e) {
-        e.preventDefault();
-        var raw = document.getElementById('notify-phone').value;
-        var phone = raw.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '');
-        if (raw.trim() && !/^[6-9]\d{9}$/.test(phone)) {
-          msg.className = 'notify-msg err';
-          msg.textContent = 'Please enter a valid 10-digit mobile number, or leave it empty.';
-          return;
-        }
-        if (phone) {
-          try {
-            fetch('/v1/waitlist/ios', {
-              method: 'POST',
-              keepalive: true,
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ phone: phone, name: document.getElementById('notify-name').value })
-            });
-          } catch (err) {}
-        }
-        msg.className = 'notify-msg ok';
-        msg.textContent = "Opening WhatsApp — send the message and we'll tell you when it's live.";
-        window.location.href = WA_NOTIFY;
-      });
-    })();
-  </script>
 </body>
 </html>
