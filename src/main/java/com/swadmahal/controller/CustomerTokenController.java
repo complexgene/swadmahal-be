@@ -30,6 +30,8 @@ public class CustomerTokenController {
         CustomerFcmToken entry = tokenRepo.findByMobileNumber(mobileNumber).orElseGet(CustomerFcmToken::new);
         entry.setMobileNumber(mobileNumber);
         entry.setFcmToken(token);
+        String platform = body.get("platform");
+        if ("android".equals(platform) || "ios".equals(platform)) entry.setPlatform(platform);
         tokenRepo.save(entry);
         return ResponseEntity.ok(Map.of("status", "registered"));
     }

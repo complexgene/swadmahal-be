@@ -28,6 +28,10 @@ public class CustomerFcmToken {
     @Column(name = "fcm_token", nullable = false, length = 512)
     private String fcmToken;
 
+    /** "android" or "ios" — sent by customer app 1.0.42+, null before. */
+    @Column(name = "platform", length = 10)
+    private String platform;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

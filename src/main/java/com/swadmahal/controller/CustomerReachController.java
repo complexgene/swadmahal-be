@@ -27,11 +27,12 @@ public class CustomerReachController {
 
     /**
      * app: PUSH (app registered for notifications), APP_NO_PUSH (logged in
-     * but no push token), NO_APP (never logged in).
+     * but no push token), NO_APP (never logged in). platform: "android",
+     * "ios" or null (never seen in the app since phone types were recorded).
      */
     public record Person(String phone, String name, int orders, int onlineOrders, int dineInOrders,
                          String lastOrder, Integer daysSinceLastOrder, boolean loggedIn, String app,
-                         boolean iosWaitlist) {}
+                         boolean iosWaitlist, String platform) {}
 
     public record Reach(int canNotify, int cannotNotify, List<Person> withoutPush, List<Person> customers) {}
 
@@ -70,10 +71,19 @@ public class CustomerReachController {
             people.putIfAbsent(phone, person(phone, rs.getString("name"), 0, 0, 0, null, null,
                     loggedIn.contains(phone), withToken.contains(phone)));
         });
-        people.replaceAll((phone, p) -> waitlist.contains(phone)
-                ? new Person(p.phone(), p.name(), p.orders(), p.onlineOrders(), p.dineInOrders(), p.lastOrder(),
-                        p.daysSinceLastOrder(), p.loggedIn(), p.app(), true)
-                : p);
+        // Phone type: from the push token (app 1.0.42+), else the customer's
+        // most recent app visit (funnel events carry the platform).
+        Map<String, String> platforms = new HashMap<>();
+        jdbc.query("""
+                SELECT f.phone, f.platform FROM funnel_events f
+                JOIN (SELECT phone, MAX(id) id FROM funnel_events
+                      WHERE phone IS NOT NULL AND platform IS NOT NULL GROUP BY phone) last ON last.id = f.id""",
+                rs -> { platforms.put(rs.getString(1), rs.getString(2)); });
+        jdbc.query("SELECT mobile_number, platform FROM customer_fcm_tokens WHERE platform IS NOT NULL",
+                rs -> { platforms.put(rs.getString(1), rs.getString(2)); });
+        people.replaceAll((phone, p) -> new Person(p.phone(), p.name(), p.orders(), p.onlineOrders(),
+                p.dineInOrders(), p.lastOrder(), p.daysSinceLastOrder(), p.loggedIn(), p.app(),
+                waitlist.contains(phone), platforms.get(phone)));
         people.remove("9999999999");                       // App Store reviewer test account
 
         List<Person> all = new ArrayList<>(people.values());
@@ -84,7 +94,7 @@ public class CustomerReachController {
     private static Person person(String phone, String name, int orders, int online, int dine, String last,
                                  Integer days, boolean loggedIn, boolean hasToken) {
         return new Person(phone, name, orders, online, dine, last, days, loggedIn,
-                hasToken ? "PUSH" : loggedIn ? "APP_NO_PUSH" : "NO_APP", false);
+                hasToken ? "PUSH" : loggedIn ? "APP_NO_PUSH" : "NO_APP", false, null);
     }
 
     /**
