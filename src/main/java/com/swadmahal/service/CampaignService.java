@@ -30,9 +30,14 @@ public class CampaignService {
     private final JdbcTemplate jdbc;
     private final FcmService fcmService;
     private final SmsService smsService;
+    private final GuestPushService guestPushService;
 
     public record Result(int push, int sms, int pushFailed, int smsFailed, int skipped, double smsCostInr,
-                         List<String> failedPhones, boolean dryRun) {}
+                         List<String> failedPhones, boolean dryRun, int guests) {}
+
+    public int guestDeviceCount() {
+        return guestPushService.guestTokens().size();
+    }
 
     public static boolean hasLink(String text) {
         return text != null && LINK.matcher(text).find();
@@ -46,7 +51,13 @@ public class CampaignService {
     }
 
     public Result send(List<String> phones, String title, String message, boolean dryRun) {
-        if (phones == null || phones.isEmpty()) throw new IllegalArgumentException("Choose at least one customer");
+        return send(phones, title, message, dryRun, false);
+    }
+
+    /** includeGuests: also push to app installs that haven't logged in ({name} left blank). */
+    public Result send(List<String> phones, String title, String message, boolean dryRun, boolean includeGuests) {
+        if (phones == null) phones = List.of();
+        if (phones.isEmpty() && !includeGuests) throw new IllegalArgumentException("Choose at least one customer");
         if (phones.size() > MAX_RECIPIENTS) {
             throw new IllegalArgumentException("At most " + MAX_RECIPIENTS + " customers per send");
         }
@@ -81,10 +92,20 @@ public class CampaignService {
                 else { smsFailed++; failed.add(phone); }
             }
         }
+        int guests = 0;
+        if (includeGuests) {
+            if (dryRun) {
+                guests = guestPushService.guestTokens().size();
+            } else {
+                int[] g = guestPushService.send(pushTitle, personalise(message, null));
+                guests = g[0];
+                pushFailed += g[1];
+            }
+        }
         if (!dryRun) {
             log.info("[Campaign] \"{}\" → push {}, sms {}, failed {}/{}, skipped {}",
                     pushTitle, push, sms, pushFailed, smsFailed, skipped);
         }
-        return new Result(push, sms, pushFailed, smsFailed, skipped, sms * SMS_COST_INR, failed, dryRun);
+        return new Result(push, sms, pushFailed, smsFailed, skipped, sms * SMS_COST_INR, failed, dryRun, guests);
     }
 }

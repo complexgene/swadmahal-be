@@ -1,6 +1,8 @@
 package com.swadmahal.controller;
 
 import com.swadmahal.model.CustomerFcmToken;
+import com.swadmahal.model.GuestPushDevice;
+import com.swadmahal.repository.GuestPushDeviceRepository;
 import com.swadmahal.repository.CustomerFcmTokenRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +21,7 @@ import java.util.Map;
 public class CustomerTokenController {
 
     private final CustomerFcmTokenRepository tokenRepo;
+    private final GuestPushDeviceRepository guestRepo;
 
     @PostMapping("/fcm-token")
     public ResponseEntity<Map<String, String>> registerToken(@RequestBody Map<String, String> body) {
@@ -33,6 +36,28 @@ public class CustomerTokenController {
         String platform = body.get("platform");
         if ("android".equals(platform) || "ios".equals(platform)) entry.setPlatform(platform);
         tokenRepo.save(entry);
+        guestRepo.deleteByFcmToken(token);           // this device is no longer a guest
+        return ResponseEntity.ok(Map.of("status", "registered"));
+    }
+
+    /**
+     * POST /v1/customer/device-token {visitorId, token, platform} — app 1.0.43+
+     * registers for push before login, so offers reach guests too.
+     */
+    @PostMapping("/device-token")
+    public ResponseEntity<Map<String, String>> registerGuest(@RequestBody Map<String, String> body) {
+        String visitorId = body.get("visitorId");
+        String token = body.get("token");
+        if (visitorId == null || visitorId.isBlank() || visitorId.length() > 64
+                || token == null || token.isBlank() || token.length() > 512) {
+            return ResponseEntity.badRequest().body(Map.of("error", "visitorId and token required"));
+        }
+        GuestPushDevice d = guestRepo.findByVisitorId(visitorId).orElseGet(GuestPushDevice::new);
+        d.setVisitorId(visitorId);
+        d.setFcmToken(token);
+        String platform = body.get("platform");
+        if ("android".equals(platform) || "ios".equals(platform)) d.setPlatform(platform);
+        guestRepo.save(d);
         return ResponseEntity.ok(Map.of("status", "registered"));
     }
 }

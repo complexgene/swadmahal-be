@@ -16,7 +16,8 @@ class CampaignServiceTest {
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final FcmService fcm = mock(FcmService.class);
     private final SmsService sms = mock(SmsService.class);
-    private final CampaignService service = new CampaignService(jdbc, fcm, sms);
+    private final GuestPushService guests = mock(GuestPushService.class);
+    private final CampaignService service = new CampaignService(jdbc, fcm, sms, guests);
 
     @Test
     void personalisesWithFirstNameAndTidiesWhenMissing() {
@@ -64,5 +65,18 @@ class CampaignServiceTest {
         verifyNoInteractions(fcm, sms);
         List<String> many = Collections.nCopies(301, "9000000001");
         assertThrows(IllegalArgumentException.class, () -> service.send(many, "x", "y", true));
+    }
+
+    @Test
+    void includeGuestsCountsGuestDevicesOnDryRunAndSendsOtherwise() {
+        when(guests.guestTokens()).thenReturn(List.of("t1", "t2", "t3"));
+        CampaignService.Result dry = service.send(List.of(), "x", "Hi {name}, offer", true, true);
+        assertEquals(3, dry.guests());
+        verify(guests, never()).send(anyString(), anyString());
+
+        when(guests.send("x", "Hi, offer")).thenReturn(new int[]{2, 1});
+        CampaignService.Result real = service.send(List.of(), "x", "Hi {name}, offer", false, true);
+        assertEquals(2, real.guests());
+        assertEquals(1, real.pushFailed());
     }
 }

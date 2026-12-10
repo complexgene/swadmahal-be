@@ -34,7 +34,8 @@ public class CustomerReachController {
                          String lastOrder, Integer daysSinceLastOrder, boolean loggedIn, String app,
                          boolean iosWaitlist, String platform) {}
 
-    public record Reach(int canNotify, int cannotNotify, List<Person> withoutPush, List<Person> customers) {}
+    public record Reach(int canNotify, int cannotNotify, List<Person> withoutPush, List<Person> customers,
+                        int guestDevices) {}
 
     private final CampaignService campaignService;
 
@@ -88,7 +89,8 @@ public class CustomerReachController {
 
         List<Person> all = new ArrayList<>(people.values());
         List<Person> without = all.stream().filter(p -> !"PUSH".equals(p.app())).toList();
-        return ResponseEntity.ok(new Reach(all.size() - without.size(), without.size(), without, all));
+        return ResponseEntity.ok(new Reach(all.size() - without.size(), without.size(), without, all,
+                campaignService.guestDeviceCount()));
     }
 
     private static Person person(String phone, String name, int orders, int online, int dine, String last,
@@ -107,7 +109,8 @@ public class CustomerReachController {
             @SuppressWarnings("unchecked")
             List<String> phones = (List<String>) body.getOrDefault("phones", List.of());
             return ResponseEntity.ok(campaignService.send(phones, (String) body.get("title"),
-                    (String) body.get("message"), Boolean.TRUE.equals(body.get("dryRun"))));
+                    (String) body.get("message"), Boolean.TRUE.equals(body.get("dryRun")),
+                    Boolean.TRUE.equals(body.get("includeGuests"))));
         } catch (IllegalArgumentException | ClassCastException e) {
             return ResponseEntity.badRequest().body(Map.of("error", String.valueOf(e.getMessage())));
         }
