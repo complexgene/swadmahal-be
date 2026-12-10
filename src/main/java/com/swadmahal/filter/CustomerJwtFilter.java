@@ -22,6 +22,7 @@ import java.util.Set;
  * Public (no auth required):
  *   - /api/auth/otp/send
  *   - /api/auth/otp/verify
+ *   - /customer/device-token (guest push registration)
  *
  * All other /customer/** paths require a valid "Authorization: Bearer <token>" header.
  * On success, sets request attribute "customerId" (Long) for downstream use.
@@ -36,7 +37,8 @@ public class CustomerJwtFilter implements Filter {
 
     private static final Set<String> PUBLIC_PATHS = Set.of(
             "/api/auth/otp/send",
-            "/api/auth/otp/verify"
+            "/api/auth/otp/verify",
+            "/customer/device-token"      // push registration before login (guests)
     );
 
     private final CustomerJwtService jwtService;
