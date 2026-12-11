@@ -23,9 +23,10 @@ public class CustomerFilterConfig {
         FilterRegistrationBean<CustomerJwtFilter> registration = new FilterRegistrationBean<>();
         registration.setFilter(new CustomerJwtFilter(jwtService, new ObjectMapper()));
 
-        // Match the context-path-relative pattern: /customer/*
+        // Match the context-path-relative patterns: /customer/* and /payments/*
         // Spring prefixes context-path (/v1) automatically, so this covers /v1/customer/*
-        registration.addUrlPatterns("/customer/*");
+        // and /v1/payments/* (a customer must be logged in to start a payment)
+        registration.addUrlPatterns("/customer/*", "/payments/*");
         registration.setName("customerJwtFilter");
         registration.setOrder(11);
         return registration;

@@ -17,17 +17,18 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Servlet filter that guards /customer/** paths with JWT authentication.
+ * Servlet filter that guards /customer/** and /payments/** paths with JWT authentication.
  *
  * Public (no auth required):
  *   - /api/auth/otp/send
  *   - /api/auth/otp/verify
  *   - /customer/device-token (guest push registration)
  *
- * All other /customer/** paths require a valid "Authorization: Bearer <token>" header.
+ * All other /customer/** and /payments/** paths require a valid "Authorization: Bearer <token>"
+ * header, so only a logged-in customer can start a Razorpay payment.
  * On success, sets request attribute "customerId" (Long) for downstream use.
  *
- * Note: context-path is /v1, so the full URL is /v1/customer/**.
+ * Note: context-path is /v1, so the full URLs are /v1/customer/** and /v1/payments/**.
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -53,8 +54,8 @@ public class CustomerJwtFilter implements Filter {
 
         String path = req.getServletPath();
 
-        // Allow pre-flight CORS and non-customer paths through
-        if (!path.startsWith("/customer/") || isPublic(path) || "OPTIONS".equalsIgnoreCase(req.getMethod())) {
+        // Allow pre-flight CORS and unguarded paths through
+        if (!isGuarded(path) || isPublic(path) || "OPTIONS".equalsIgnoreCase(req.getMethod())) {
             chain.doFilter(req, resp);
             return;
         }
@@ -80,6 +81,10 @@ public class CustomerJwtFilter implements Filter {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private boolean isGuarded(String path) {
+        return path.startsWith("/customer/") || path.startsWith("/payments/");
+    }
 
     private boolean isPublic(String path) {
         for (String pub : PUBLIC_PATHS) {
