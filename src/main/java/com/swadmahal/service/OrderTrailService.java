@@ -9,6 +9,7 @@ import com.swadmahal.repository.FeedbackRepository;
 import com.swadmahal.repository.OrderEventRepository;
 import com.swadmahal.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ import java.util.*;
  * Builds the partner app's order audit view: one timeline per order made of
  *  - order_events (everything recorded since the audit log was added),
  *  - the order's own timestamps, for older orders that predate the log,
+ *  - Razorpay's own record of an online payment (every attempt, refunds),
  *  - the rider backend's order_audit_log / earnings / payouts. Those tables
  *    live in the same database; they're read here with plain read-only SQL
  *    rather than through the rider API so the partner key stays app-side.
@@ -32,6 +34,7 @@ import java.util.*;
  * wall-clock values (read as strings to avoid any driver conversion). Every
  * time in the response is converted to IST for display.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OrderTrailService {
@@ -47,6 +50,7 @@ public class OrderTrailService {
     private final OrderEventRepository eventRepository;
     private final FeedbackRepository feedbackRepository;
     private final JdbcTemplate jdbc;
+    private final RazorpayGateway razorpay;
 
     /** Newest first. Blank query → that IST day's orders (today by default). */
     @Transactional(readOnly = true)
@@ -126,6 +130,8 @@ public class OrderTrailService {
                 events.add(event(order.getDeliveredAt(), "ORDER", null, "Delivered", order.getRiderName(), false));
         }
 
+        Map<String, Object> payment = paymentSide(order, events);
+
         Feedback fb = feedbackRepository.findByOrderId(orderId).orElse(null);
         Map<String, Object> feedback = null;
         if (fb != null) {
@@ -147,11 +153,100 @@ public class OrderTrailService {
         out.put("placedAt", ist(order.getOrderDate()));
         out.put("paymentMethod", order.getPaymentMethod());
         out.put("razorpayPaymentId", order.getRazorpayPaymentId());
+        out.put("payment", payment);
         out.put("rider", rider);
         out.put("feedback", feedback);
         out.put("events", events);
         out.put("partialHistory", stored.isEmpty());
         return out;
+    }
+
+    /**
+     * Razorpay's view of an online payment, adding each attempt and refund to [events];
+     * null for orders not paid through Razorpay. If Razorpay can't be reached the
+     * timeline says so instead of failing the whole audit.
+     */
+    private Map<String, Object> paymentSide(Order order, List<Map<String, Object>> events) {
+        String gatewayOrderId = order.getRazorpayOrderId();
+        if (gatewayOrderId == null) return null;
+
+        Map<String, Object> payment = new LinkedHashMap<>();
+        payment.put("razorpayOrderId", gatewayOrderId);
+        payment.put("razorpayPaymentId", order.getRazorpayPaymentId());
+        events.add(event(order.getOrderDate(), "PAYMENT", "SYSTEM", "Payment verified",
+                "Razorpay signature checked by the server before the order was accepted · "
+                        + order.getRazorpayPaymentId(), true));
+
+        RazorpayGateway.GatewayOrder g;
+        try {
+            g = razorpay.order(gatewayOrderId);
+        } catch (Exception e) {
+            log.warn("[Razorpay] could not fetch {} for order {}", gatewayOrderId, order.getOrderId(), e);
+            payment.put("error", "Razorpay details unavailable: " + e.getMessage());
+            events.add(event(order.getOrderDate(), "PAYMENT", "SYSTEM", "Razorpay details unavailable",
+                    e.getMessage(), false));
+            return payment;
+        }
+
+        events.add(event(g.createdAt(), "PAYMENT", "CUSTOMER", "Payment started",
+                "₹" + paise(g.amountPaise()) + " · Razorpay order " + g.id(), true));
+
+        long refunded = 0;
+        for (RazorpayGateway.Payment p : g.payments()) {
+            String how = p.method() == null ? "" : " by " + methodLabel(p.method());
+            String title = switch (p.status()) {
+                case "captured", "refunded" -> "Paid ₹" + paise(p.amountPaise()) + how;
+                case "authorized" -> "₹" + paise(p.amountPaise()) + " authorised" + how + " — not captured yet";
+                case "failed" -> "Payment failed" + how;
+                default -> "Payment attempt" + how + " (" + p.status() + ")";
+            };
+            List<String> detail = new ArrayList<>();
+            if (p.methodDetail() != null) detail.add(p.methodDetail());
+            detail.add(p.id());
+            if (p.error() != null) detail.add(p.error());
+            if (p.feePaise() != null) {
+                detail.add("Razorpay fee ₹" + paise(p.feePaise())
+                        + (p.taxPaise() != null && p.taxPaise() > 0 ? " incl. GST ₹" + paise(p.taxPaise()) : ""));
+            }
+            events.add(event(p.createdAt(), "PAYMENT", "CUSTOMER", title, String.join(" · ", detail), true));
+
+            for (RazorpayGateway.Refund r : p.refunds()) {
+                refunded += r.amountPaise();
+                events.add(event(r.createdAt(), "PAYMENT", "PARTNER", "Refunded ₹" + paise(r.amountPaise()),
+                        r.id() + " · " + r.status(), true));
+            }
+
+            if (p.id().equals(order.getRazorpayPaymentId())) {
+                payment.put("status", p.status());
+                payment.put("method", p.method() == null ? null : methodLabel(p.method()));
+                payment.put("methodDetail", p.methodDetail());
+                payment.put("amount", p.amountPaise() / 100.0);
+                payment.put("fee", p.feePaise() == null ? null : p.feePaise() / 100.0);
+                long orderPaise = Math.round((order.getOrderAmount() == null ? 0 : order.getOrderAmount()) * 100);
+                if (p.amountPaise() != orderPaise) {
+                    payment.put("mismatch", "Paid ₹" + paise(p.amountPaise()) + " but the order total is ₹"
+                            + rupees(order.getOrderAmount()));
+                }
+            }
+        }
+        payment.put("attempts", g.payments().size());
+        payment.put("refunded", refunded / 100.0);
+        return payment;
+    }
+
+    private static String methodLabel(String method) {
+        return switch (method) {
+            case "upi" -> "UPI";
+            case "card" -> "card";
+            case "netbanking" -> "net banking";
+            case "wallet" -> "wallet";
+            case "emi" -> "EMI";
+            default -> method;
+        };
+    }
+
+    private static String paise(long paise) {
+        return rupees(paise / 100.0);
     }
 
     /** Rider backend's view of the order, adding its log to [events]; null if it never reached the rider backend. */

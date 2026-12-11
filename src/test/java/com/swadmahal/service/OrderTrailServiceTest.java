@@ -20,7 +20,8 @@ class OrderTrailServiceTest {
     private final OrderEventRepository events = mock(OrderEventRepository.class);
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final OrderTrailService service = new OrderTrailService(orders, events, feedback, jdbc);
+    private final RazorpayGateway razorpay = mock(RazorpayGateway.class);
+    private final OrderTrailService service = new OrderTrailService(orders, events, feedback, jdbc, razorpay);
 
     private Order order() {
         Order o = new Order();
@@ -97,5 +98,74 @@ class OrderTrailServiceTest {
         assertEquals(true, rider.get("paid"));
         assertEquals("2026-11-24 11:30:00", rider.get("paidAt"));
         assertFalse(rider.containsKey("_logged"));
+    }
+
+    @Test
+    void razorpayAttemptsAndRefundsJoinTheTimeline() throws Exception {
+        Order o = order();
+        o.setRazorpayOrderId("order_A");
+        o.setRazorpayPaymentId("pay_OK");
+        when(events.findByOrderIdOrderByAtAscIdAsc("ORD-1")).thenReturn(List.of());
+        when(jdbc.queryForList(startsWith("SELECT ro.id"), eq("ORD-1"))).thenReturn(List.of());
+        when(razorpay.order("order_A")).thenReturn(new RazorpayGateway.GatewayOrder("order_A", 6800, "paid", 2,
+                LocalDateTime.of(2026, 11, 23, 14, 29, 0), List.of(
+                new RazorpayGateway.Payment("pay_BAD", 6800, "failed", "card", "Visa", false,
+                        LocalDateTime.of(2026, 11, 23, 14, 29, 30), null, null, "Card declined by bank", List.of()),
+                new RazorpayGateway.Payment("pay_OK", 6800, "refunded", "upi", "cust@okaxis", true,
+                        LocalDateTime.of(2026, 11, 23, 14, 30, 40), 160L, 24L, null, List.of(
+                        new RazorpayGateway.Refund("rfnd_1", 6800, "processed", LocalDateTime.of(2026, 11, 23, 16, 0, 0)))))));
+
+        Map<String, Object> trail = service.trail("ORD-1");
+        List<String> titles = eventsOf(trail).stream().map(e -> (String) e.get("title")).toList();
+
+        assertEquals(List.of("Payment started", "Payment failed by card", "Paid ₹68 by UPI", "Order placed",
+                "Payment verified", "Accepted — preparing", "Refunded ₹68"), titles);
+        Map<String, Object> paid = eventsOf(trail).get(2);
+        assertEquals("2026-11-23 20:00:40", paid.get("time"));
+        assertEquals("PAYMENT", paid.get("source"));
+        assertEquals("cust@okaxis · pay_OK · Razorpay fee ₹1.60 incl. GST ₹0.24", paid.get("detail"));
+        assertEquals("Visa · pay_BAD · Card declined by bank", eventsOf(trail).get(1).get("detail"));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payment = (Map<String, Object>) trail.get("payment");
+        assertEquals("refunded", payment.get("status"));
+        assertEquals("UPI", payment.get("method"));
+        assertEquals(68.0, payment.get("amount"));
+        assertEquals(68.0, payment.get("refunded"));
+        assertEquals(2, payment.get("attempts"));
+        assertFalse(payment.containsKey("mismatch"));
+    }
+
+    @Test
+    void razorpayOutageDoesNotBreakTheAudit() throws Exception {
+        Order o = order();
+        o.setRazorpayOrderId("order_A");
+        o.setRazorpayPaymentId("pay_OK");
+        when(events.findByOrderIdOrderByAtAscIdAsc("ORD-1")).thenReturn(List.of());
+        when(jdbc.queryForList(startsWith("SELECT ro.id"), eq("ORD-1"))).thenReturn(List.of());
+        when(razorpay.order("order_A")).thenThrow(new com.razorpay.RazorpayException("timeout"));
+
+        Map<String, Object> trail = service.trail("ORD-1");
+        List<String> titles = eventsOf(trail).stream().map(e -> (String) e.get("title")).toList();
+
+        assertTrue(titles.contains("Payment verified"));
+        assertTrue(titles.contains("Razorpay details unavailable"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payment = (Map<String, Object>) trail.get("payment");
+        assertEquals("pay_OK", payment.get("razorpayPaymentId"));
+        assertTrue(((String) payment.get("error")).contains("timeout"));
+    }
+
+    @Test
+    void cashOrderHasNoPaymentSection() {
+        Order o = order();
+        o.setPaymentMethod("Cash on Delivery");
+        when(events.findByOrderIdOrderByAtAscIdAsc("ORD-1")).thenReturn(List.of());
+        when(jdbc.queryForList(startsWith("SELECT ro.id"), eq("ORD-1"))).thenReturn(List.of());
+
+        Map<String, Object> trail = service.trail("ORD-1");
+
+        assertNull(trail.get("payment"));
+        verifyNoInteractions(razorpay);
     }
 }
