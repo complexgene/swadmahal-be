@@ -21,6 +21,31 @@ public class PartnerTokenController {
 
     private final FcmService fcmService;
     private final MenuConfigRepository menuConfigRepository;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /**
+     * POST /v1/partner/owner-alerts {token, enabled} — turn the owner's
+     * setting-change alerts on/off for this partner device.
+     * GET  /v1/partner/owner-alerts?token=… → {enabled}
+     */
+    @PostMapping("/owner-alerts")
+    public ResponseEntity<Map<String, Object>> setOwnerAlerts(@RequestBody Map<String, Object> body) {
+        String token = body.get("token") instanceof String t ? t : null;
+        if (token == null || token.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "token required"));
+        }
+        boolean enabled = Boolean.TRUE.equals(body.get("enabled"));
+        fcmService.registerToken(token);                   // no-op if already registered
+        jdbc.update("UPDATE partner_fcm_tokens SET owner_alerts = ? WHERE fcm_token = ?", enabled, token);
+        return ResponseEntity.ok(Map.of("enabled", enabled));
+    }
+
+    @GetMapping("/owner-alerts")
+    public ResponseEntity<Map<String, Object>> getOwnerAlerts(@RequestParam String token) {
+        Boolean on = jdbc.query("SELECT owner_alerts FROM partner_fcm_tokens WHERE fcm_token = ?",
+                rs -> rs.next() ? rs.getBoolean(1) : false, token);
+        return ResponseEntity.ok(Map.of("enabled", Boolean.TRUE.equals(on)));
+    }
 
     @PostMapping("/fcm-token")
     public ResponseEntity<Map<String, String>> registerToken(@RequestBody Map<String, String> body) {

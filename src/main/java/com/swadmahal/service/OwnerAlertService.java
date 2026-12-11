@@ -1,21 +1,18 @@
 package com.swadmahal.service;
 
-import com.google.firebase.FirebaseApp;
 import com.google.firebase.messaging.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Push alerts to the owner's phone(s) through the customer app (the owner
- * logs in there with their own number). Used for "a setting was changed"
- * alerts. Push only — never falls back to SMS. Fire-and-forget.
+ * Push "a setting was changed" alerts to the owner's partner-app device(s) —
+ * those with owner alerts switched on (Hub → Reach → bell). Push only,
+ * fire-and-forget.
  */
 @Slf4j
 @Service
@@ -24,34 +21,44 @@ public class OwnerAlertService {
 
     private final JdbcTemplate jdbc;
 
-    @Value("${owner.alert-phones:9620332800}")
-    private String ownerPhones;
-
     public void alert(String title, String body) {
         CompletableFuture.runAsync(() -> send(title, body));
     }
 
     private void send(String title, String body) {
         try {
-            List<String> phones = Arrays.stream(ownerPhones.split(",")).map(String::trim).filter(p -> !p.isEmpty()).toList();
-            if (phones.isEmpty()) return;
-            String in = String.join(",", phones.stream().map(p -> "?").toList());
             List<String> tokens = jdbc.queryForList(
-                    "SELECT fcm_token FROM customer_fcm_tokens WHERE mobile_number IN (" + in + ")", String.class, phones.toArray());
+                    "SELECT fcm_token FROM partner_fcm_tokens WHERE owner_alerts = 1", String.class);
             if (tokens.isEmpty()) {
-                log.info("[OwnerAlert] no device for {} — log in to the customer app with that number. ({})", phones, body);
+                log.info("[OwnerAlert] no partner device has owner alerts on — switch it on in Hub → Reach. ({})", body);
                 return;
             }
-            FirebaseMessaging messaging = FirebaseMessaging.getInstance(FirebaseApp.getInstance("customer"));
-            BatchResponse r = messaging.sendEachForMulticast(MulticastMessage.builder()
-                    .addAllTokens(tokens)
-                    .setNotification(Notification.builder().setTitle(title).setBody(body).build())
-                    .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH)
-                            .setNotification(AndroidNotification.builder().setChannelId("promotions").setSound("default").build())
-                            .build())
-                    .setApnsConfig(ApnsConfig.builder().setAps(Aps.builder().setSound("default").build()).build())
-                    .build());
-            log.info("[OwnerAlert] \"{}\" → {}/{} devices", body, r.getSuccessCount(), tokens.size());
+            int sent = 0;
+            for (String token : tokens) {
+                try {
+                    // Same shape as the partner app's other pushes: data-only for
+                    // Android (its alert service shows it — "reminder" = one chime,
+                    // not the order alarm), plus a visible APNs alert for iPhone.
+                    FirebaseMessaging.getInstance().send(Message.builder()
+                            .setToken(token)
+                            .setAndroidConfig(AndroidConfig.builder().setPriority(AndroidConfig.Priority.HIGH).build())
+                            .putData("type", "reminder")
+                            .putData("title", title)
+                            .putData("body", body)
+                            .putData("muted", "false")
+                            .setApnsConfig(ApnsConfig.builder()
+                                    .putHeader("apns-priority", "10")
+                                    .setAps(Aps.builder()
+                                            .setAlert(ApsAlert.builder().setTitle(title).setBody(body).build())
+                                            .setSound("default").build())
+                                    .build())
+                            .build());
+                    sent++;
+                } catch (Exception e) {
+                    log.warn("[OwnerAlert] send to {}... failed: {}", token.substring(0, Math.min(10, token.length())), e.getMessage());
+                }
+            }
+            log.info("[OwnerAlert] \"{}\" → {}/{} partner devices", body, sent, tokens.size());
         } catch (Exception e) {
             log.warn("[OwnerAlert] failed: {}", e.getMessage());
         }

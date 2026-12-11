@@ -29,4 +29,8 @@ public class PartnerFcmToken {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    /** This device gets the owner's "a setting was changed" alerts (switch in Hub → Reach). */
+    @Column(name = "owner_alerts")
+    private Boolean ownerAlerts;
 }
