@@ -98,6 +98,14 @@ public class Order {
     @Column(name = "delivery_charge")
     private Double deliveryCharge;
 
+    /** Packing charge the customer pays (online orders): Σ item packing × qty. */
+    @Column(name = "packing_charge")
+    private Double packingCharge;
+
+    /** Delivery charge waived by a free-delivery promo (for the bill breakdown). */
+    @Column(name = "delivery_charge_waived")
+    private Double deliveryChargeWaived;
+
     /** Straight-line km from the outlet to the delivery address, rounded to 0.1. */
     @Column(name = "delivery_distance_km")
     private Double deliveryDistanceKm;

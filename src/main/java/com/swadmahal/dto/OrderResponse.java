@@ -17,6 +17,22 @@ public class OrderResponse {
     private Double deliveryFee;
     private Double deliveryCharge;
     private Double deliveryDistanceKm;
+    // ── Bill breakdown ──
+    /** Σ MRP × qty (before any discount). */
+    private Double mrpTotal;
+    /** Σ selling price × qty (after menu/item discounts, before promo). */
+    private Double itemsTotal;
+    /** mrpTotal − itemsTotal. */
+    private Double itemDiscount;
+    /** Promo % discount on food (not free delivery). */
+    private Double promoDiscount;
+    private Double referralDiscount;
+    private Integer pointsRedeemed;
+    private Double deliveryChargeWaived;
+    private Double packingCharge;
+    /** What the customer pays: orderAmount + deliveryCharge + packingCharge. */
+    private Double totalPayable;
+    private String paymentMethod;
     private String orderStatus;
     private String orderDate;
     private String customerName;
@@ -44,6 +60,8 @@ public class OrderResponse {
     /** CUSTOMER, RESTAURANT or NO_RIDER — set on cancelled orders. */
     private String cancelledBy;
     private String cancelReason;
+    /** Nth order from this customer (online only) — "Priya's 1st order" on the partner tile. */
+    private Integer customerOrderNumber;
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -75,7 +93,34 @@ public class OrderResponse {
         res.setCancelledBy(order.getCancelledBy());
         res.setCancelReason(order.getCancelReason());
         res.setItems(order.getItems());
+        res.setPaymentMethod(order.getPaymentMethod());
+        double items = 0, mrp = 0;
+        if (order.getItems() != null) {
+            for (com.swadmahal.model.OrderItem i : order.getItems()) {
+                double line = i.getTotalPrice() != null ? i.getTotalPrice() : 0;
+                items += line;
+                mrp += i.getUnitMrp() != null && i.getQuantity() != null ? i.getUnitMrp() * i.getQuantity() : line;
+            }
+        }
+        double referral = order.getReferralDiscount() != null ? order.getReferralDiscount() : 0;
+        int points = order.getPointsRedeemed() != null ? order.getPointsRedeemed() : 0;
+        double amount = order.getOrderAmount() != null ? order.getOrderAmount() : 0;
+        res.setMrpTotal(round(mrp));
+        res.setItemsTotal(round(items));
+        res.setItemDiscount(round(Math.max(0, mrp - items)));
+        res.setPromoDiscount(round(Math.max(0, items - amount - referral - points)));
+        res.setReferralDiscount(referral > 0 ? round(referral) : null);
+        res.setPointsRedeemed(points > 0 ? points : null);
+        res.setDeliveryChargeWaived(order.getDeliveryChargeWaived());
+        res.setPackingCharge(order.getPackingCharge());
+        res.setTotalPayable(round(amount
+                + (order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0)
+                + (order.getPackingCharge() != null ? order.getPackingCharge() : 0)));
         return res;
+    }
+
+    private static double round(double v) {
+        return Math.round(v * 100.0) / 100.0;
     }
 
     public static OrderResponse from(Order order, int prepTimeMinutes) {

@@ -52,6 +52,17 @@ public class OutletService {
         }
     }
 
+    /** Minimum item total for an online order, or 0 when the rule is off. Reviewer exempt. */
+    public int minOrderFor(String mobileNumber) {
+        if (RiderOtpService.REVIEWER_PHONE.equals(mobileNumber)) return 0;
+        MenuConfig cfg = config();
+        return cfg.isMinOrderEnabled() ? cfg.getMinOrderAmount() : 0;
+    }
+
+    public static String minOrderMessage(int minOrder) {
+        return "Minimum order for delivery is ₹" + minOrder + ". Please add a few more items.";
+    }
+
     /** Customer-facing message for when an order is refused. */
     public String closedMessage() {
         MenuConfig cfg = config();
@@ -72,10 +83,15 @@ public class OutletService {
         m.put("closeTime", cfg.getOutletCloseTime());
         m.put("hoursLabel", display(cfg.getOutletOpenTime()) + " – " + display(cfg.getOutletCloseTime()));
         m.put("message", open ? "" : closedMessage());
+        m.put("minOrderEnabled", cfg.isMinOrderEnabled());
+        m.put("minOrderAmount", cfg.getMinOrderAmount());
+        // What the customer app should actually enforce (0 = no minimum).
+        m.put("minOrder", reviewer || !cfg.isMinOrderEnabled() ? 0 : cfg.getMinOrderAmount());
         return m;
     }
 
-    public MenuConfig update(String openTime, String closeTime, String mode) {
+    public MenuConfig update(String openTime, String closeTime, String mode,
+                             Boolean minOrderEnabled, Integer minOrderAmount) {
         MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(() -> menuConfigRepo.save(new MenuConfig()));
         if (openTime != null) cfg.setOutletOpenTime(LocalTime.parse(openTime, HHMM).format(HHMM));
         if (closeTime != null) cfg.setOutletCloseTime(LocalTime.parse(closeTime, HHMM).format(HHMM));
@@ -84,6 +100,13 @@ public class OutletService {
                 throw new IllegalArgumentException("mode must be AUTO, OPEN or CLOSED");
             }
             cfg.setOutletMode(mode);
+        }
+        if (minOrderEnabled != null) cfg.setMinOrderEnabled(minOrderEnabled);
+        if (minOrderAmount != null) {
+            if (minOrderAmount < 0 || minOrderAmount > 5000) {
+                throw new IllegalArgumentException("minOrderAmount must be between 0 and 5000");
+            }
+            cfg.setMinOrderAmount(minOrderAmount);
         }
         return menuConfigRepo.save(cfg);
     }

@@ -163,6 +163,14 @@ public class MenuConfig {
     @Column(name = "outlet_mode", nullable = false, columnDefinition = "VARCHAR(10) DEFAULT 'AUTO'")
     private String outletMode = "AUTO";
 
+    /** Online orders need at least this item total (₹, before promo/delivery)... */
+    @Column(name = "min_order_amount", nullable = false, columnDefinition = "INT DEFAULT 200")
+    private int minOrderAmount = 200;
+
+    /** ...unless the partner app has switched the rule off. */
+    @Column(name = "min_order_enabled", nullable = false, columnDefinition = "BIT(1) DEFAULT 1")
+    private boolean minOrderEnabled = true;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;

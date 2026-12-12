@@ -13,7 +13,7 @@ import java.util.Map;
 
 /**
  * GET   /v1/outlet/status    — customer app: are we taking orders right now?
- * PATCH /v1/outlet/settings  — partner app: { openTime, closeTime, mode }
+ * PATCH /v1/outlet/settings  — partner app: { openTime, closeTime, mode, minOrderEnabled, minOrderAmount }
  */
 @Slf4j
 @RestController
@@ -33,13 +33,19 @@ public class OutletController {
     }
 
     @PatchMapping("/settings")
-    public ResponseEntity<Map<String, Object>> update(@RequestBody Map<String, String> body) {
+    public ResponseEntity<Map<String, Object>> update(@RequestBody Map<String, Object> body) {
         try {
-            MenuConfig cfg = outletService.update(body.get("openTime"), body.get("closeTime"), body.get("mode"));
-            log.info("[Outlet] settings updated — mode={}, hours={}-{}",
-                    cfg.getOutletMode(), cfg.getOutletOpenTime(), cfg.getOutletCloseTime());
+            Object enabled = body.get("minOrderEnabled");
+            Object amount = body.get("minOrderAmount");
+            MenuConfig cfg = outletService.update(
+                    (String) body.get("openTime"), (String) body.get("closeTime"), (String) body.get("mode"),
+                    enabled == null ? null : Boolean.valueOf(enabled.toString()),
+                    amount == null ? null : (int) Double.parseDouble(amount.toString()));
+            log.info("[Outlet] settings updated — mode={}, hours={}-{}, minOrder={} ({})",
+                    cfg.getOutletMode(), cfg.getOutletOpenTime(), cfg.getOutletCloseTime(),
+                    cfg.getMinOrderAmount(), cfg.isMinOrderEnabled() ? "on" : "off");
             return ResponseEntity.ok(outletService.status(false));
-        } catch (IllegalArgumentException | java.time.format.DateTimeParseException e) {
+        } catch (IllegalArgumentException | ClassCastException | java.time.format.DateTimeParseException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }

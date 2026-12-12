@@ -166,6 +166,9 @@ public class OrderService {
             double unitPrice = dbPrice != null ? dbPrice.doubleValue() : req.getUnitPrice();
             item.setUnitPrice(unitPrice);
             item.setTotalPrice(unitPrice * req.getQuantity());
+            Integer mrp = menuService.priceBeforeDiscount(req.getProductId(), !isDineIn);
+            item.setUnitMrp(mrp != null ? Math.max(mrp.doubleValue(), unitPrice) : unitPrice);
+            item.setUnitPacking(isDineIn ? 0.0 : (double) menuService.packingCharge(req.getProductId()));
 
             // Snapshot cost at order time — a later cost-price edit must not
             // retroactively change profit on this order.
@@ -179,6 +182,13 @@ public class OrderService {
 
         // Recalculate total from server-side prices (ignore client value)
         double serverTotal = items.stream().mapToDouble(OrderItem::getTotalPrice).sum();
+
+        if (!isDineIn) {
+            int minOrder = outletService.minOrderFor(request.getMobileNumber());
+            if (serverTotal < minOrder) {
+                throw new IllegalStateException(OutletService.minOrderMessage(minOrder));
+            }
+        }
 
         // Promo code discount — validated and applied server-side so it can't
         // be spoofed by the client. ONLINE (delivery) orders only; a
@@ -203,6 +213,7 @@ public class OrderService {
                     double charge = order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0;
                     deliveryWaived = appliedPromo.getCapRupees() > 0 ? Math.min(charge, appliedPromo.getCapRupees()) : charge;
                     order.setDeliveryCharge(charge - deliveryWaived);
+                    if (deliveryWaived > 0) order.setDeliveryChargeWaived(deliveryWaived);
                 } else {
                     double uncapped = serverTotal * appliedPromo.getDiscountPercent() / 100.0;
                     promoSavings = Math.min(uncapped, appliedPromo.getCapRupees());
@@ -229,6 +240,12 @@ public class OrderService {
         order.setOrderAmount(serverTotal - promoSavings - referralDiscount - pointsRedeemed);
         order.setSavings((request.getSavings() != null ? request.getSavings() : 0.0) + promoSavings + deliveryWaived
                 + referralDiscount + pointsRedeemed);
+
+        if (!isDineIn) {
+            double packing = items.stream()
+                    .mapToDouble(i -> (i.getUnitPacking() != null ? i.getUnitPacking() : 0.0) * i.getQuantity()).sum();
+            order.setPackingCharge(packing);
+        }
 
         order.setInstructions(request.getInstructions());
         order.setItems(items);
@@ -302,7 +319,11 @@ public class OrderService {
             body.put("deliveryAddress", order.getDeliveryAddress());
             body.put("deliveryLatitude", order.getDeliveryLatitude());
             body.put("deliveryLongitude", order.getDeliveryLongitude());
-            body.put("orderAmount", order.getOrderAmount());
+            // What the customer pays in total (food + delivery + packing) — the
+            // rider collects this on cash orders.
+            body.put("orderAmount", order.getOrderAmount()
+                    + (order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0)
+                    + (order.getPackingCharge() != null ? order.getPackingCharge() : 0.0));
             body.put("deliveryFee", order.getDeliveryFee());
             restTemplate.postForObject(riderBackendUrl + "/api/internal/orders/assign", body, Map.class);
             log.info("[Riders] Broadcast requested for order {}", order.getOrderId());
@@ -375,7 +396,15 @@ public class OrderService {
     public List<OrderResponse> getActiveOrders() {
         return orderRepository.findActiveOrders()
                 .stream()
-                .map(o -> OrderResponse.from(o, computePrepTime(o)))
+                .map(o -> {
+                    OrderResponse res = OrderResponse.from(o, computePrepTime(o));
+                    if (o.getOrderType() == OrderType.ONLINE && o.getMobileNumber() != null
+                            && o.getOrderDate() != null && !"WALK-IN".equals(o.getMobileNumber())) {
+                        res.setCustomerOrderNumber((int) orderRepository
+                                .countByMobileNumberAndOrderDateLessThanEqual(o.getMobileNumber(), o.getOrderDate()));
+                    }
+                    return res;
+                })
                 .collect(Collectors.toList());
     }
 

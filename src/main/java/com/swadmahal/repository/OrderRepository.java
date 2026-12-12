@@ -48,6 +48,9 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     long countByOrderStatus(OrderStatus status);
 
+    /** Which order this is for the customer (1 = first ever), for the partner app's order tile. */
+    long countByMobileNumberAndOrderDateLessThanEqual(String mobileNumber, java.time.LocalDateTime orderDate);
+
     // All distinct customer mobile numbers across every order (ONLINE + DINE_IN),
     // for the broadcast feature's "all customers" scope. Excludes the WALK-IN
     // placeholder and the common all-zeros junk value used when staff don't

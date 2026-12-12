@@ -79,6 +79,10 @@ public class MenuItem {
     @Column(name = "available_dine_in", nullable = false, columnDefinition = "BIT(1) DEFAULT 1")
     private Boolean availableDineIn = true;
 
+    /** Packing charge per unit (₹), added to ONLINE (delivery) orders only. 0 = none. */
+    @Column(name = "packing_charge", nullable = false, columnDefinition = "INT DEFAULT 0")
+    private Integer packingCharge = 0;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;

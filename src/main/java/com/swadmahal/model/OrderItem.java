@@ -33,6 +33,14 @@ public class OrderItem {
     @Column(name = "total_price", nullable = false)
     private Double totalPrice;
 
+    /** Price before discounts (struck-through MRP) at order time — bill breakdown. */
+    @Column(name = "unit_mrp")
+    private Double unitMrp;
+
+    /** Packing charge per unit at order time (online orders; 0 otherwise). */
+    @Column(name = "unit_packing")
+    private Double unitPacking;
+
     /**
      * Cost snapshotted from MenuItem.costPrice at order-creation time — same
      * reasoning as unitPrice/totalPrice above: a later cost-price edit must

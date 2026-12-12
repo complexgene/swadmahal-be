@@ -293,6 +293,26 @@ public class MenuService {
                 .orElse(null);
     }
 
+    /** Price before any discount (after markup) on the given menu — the "MRP" shown struck through. */
+    public Integer priceBeforeDiscount(String itemId, boolean online) {
+        return menuItemRepo.findById(itemId)
+                .map(m -> applyMarkup(priceFor(m, online), markupFor(getConfig(), online)))
+                .orElse(null);
+    }
+
+    /** Packing charge per unit for online orders (0 if none / unknown item). */
+    public int packingCharge(String itemId) {
+        return menuItemRepo.findById(itemId).map(MenuItem::getPackingCharge).filter(p -> p != null && p > 0).orElse(0);
+    }
+
+    public MenuItem updatePackingCharge(String id, int packingCharge) {
+        if (packingCharge < 0) throw new IllegalArgumentException("packingCharge must be >= 0");
+        MenuItem m = menuItemRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Menu item not found: " + id));
+        m.setPackingCharge(packingCharge);
+        return menuItemRepo.save(m);
+    }
+
     /** Returns the item's cost price, or null if the item doesn't exist or has none set. */
     public Integer costPrice(String itemId) {
         return menuItemRepo.findById(itemId).map(MenuItem::getCostPrice).orElse(null);
@@ -344,6 +364,8 @@ public class MenuService {
         r.put("active", m.getActive());
         r.put("image", m.getImage());
         r.put("prepTimeMinutes", m.getPrepTimeMinutes());
+        // Packing applies to online orders only.
+        r.put("packingCharge", online && m.getPackingCharge() != null ? m.getPackingCharge() : 0);
         // costPrice is deliberately never included in the customer-facing
         // response — only the partner endpoint sets includeCost=true.
         if (includeCost) {
@@ -353,6 +375,7 @@ public class MenuService {
                     discountFor(cfg, true), markupFor(cfg, true)));
             r.put("availableOnline", availableOn(m, true));
             r.put("availableDineIn", availableOn(m, false));
+            r.put("onlinePackingCharge", m.getPackingCharge() != null ? m.getPackingCharge() : 0);
         }
         return r;
     }

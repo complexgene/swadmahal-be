@@ -5,7 +5,14 @@ import org.junit.jupiter.api.Test;
 
 import java.time.LocalTime;
 
+import com.swadmahal.repository.MenuConfigRepository;
+
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class OutletServiceTest {
@@ -40,5 +47,19 @@ class OutletServiceTest {
     void manualOverrideWins() {
         assertTrue(OutletService.isOpenAt(cfg("11:30", "23:00", "OPEN"), LocalTime.of(3, 0)));
         assertFalse(OutletService.isOpenAt(cfg("11:30", "23:00", "CLOSED"), LocalTime.of(15, 0)));
+    }
+
+    @Test
+    void minimumOrderCanBeSwitchedOffAndReviewerIsExempt() {
+        MenuConfig c = new MenuConfig();
+        MenuConfigRepository repo = mock(MenuConfigRepository.class);
+        when(repo.findById(1)).thenReturn(Optional.of(c));
+        OutletService svc = new OutletService(repo);
+
+        assertEquals(200, svc.minOrderFor("9876543210"));
+        assertEquals(0, svc.minOrderFor(RiderOtpService.REVIEWER_PHONE));
+        c.setMinOrderEnabled(false);
+        assertEquals(0, svc.minOrderFor("9876543210"));
+        assertEquals(0, svc.status(false).get("minOrder"));
     }
 }

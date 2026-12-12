@@ -265,6 +265,33 @@ public class FcmService {
         return smsService.sendSms(mobileNumber, title + " - " + body);
     }
 
+    /**
+     * Push-only test to a single customer — lets the partner app check that
+     * broadcasts arrive without sending to everyone. No SMS fallback.
+     */
+    public Map<String, Object> testPush(String mobileNumber, String title, String body) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("registeredDevices", customerTokenRepo.count());
+        String token = customerTokenRepo.findByMobileNumber(mobileNumber)
+                .map(CustomerFcmToken::getFcmToken).orElse(null);
+        result.put("hasToken", token != null);
+        if (customerApp == null) {
+            result.put("error", "Customer push not configured on server");
+        } else if (token == null) {
+            result.put("error", "No app registered for " + mobileNumber + " — log in to the customer app (v1.0.23+) on that phone first");
+        } else {
+            int sent = sendPushToTokens(title, body, List.of(token));
+            result.put("sent", sent > 0);
+            if (sent == 0) {
+                result.put("error", customerTokenRepo.findByMobileNumber(mobileNumber).isEmpty()
+                        ? "Token was stale (app uninstalled or reinstalled) and has been removed — open the app on that phone to re-register"
+                        : "FCM rejected the push — see server log");
+            }
+        }
+        log.info("[FCM] Test push to {}: {}", mobileNumber, result);
+        return result;
+    }
+
     private int sendPushToTokens(String title, String body, List<String> tokens) {
         if (customerApp == null) {
             log.warn("[FCM] Customer Firebase app not initialized — skipping customer push");

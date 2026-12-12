@@ -317,6 +317,9 @@ public class MenuController {
                     (Boolean) body.get("availableOnline"),
                     (Boolean) body.get("availableDineIn"));
         }
+        if (body.get("packingCharge") instanceof Number pc) {
+            updated = menuService.updatePackingCharge(id, pc.intValue());
+        }
         return ResponseEntity.ok(updated);
     }
 

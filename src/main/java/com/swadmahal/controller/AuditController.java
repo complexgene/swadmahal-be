@@ -398,6 +398,7 @@ public class AuditController {
      *   "scope": "APP_ONLY" | "ALL"   // default ALL
      * }
      * scope=APP_ONLY targets only customers with a registered FCM token.
+     * "testMobile": "98..." sends a push to that one customer only (no SMS).
      * scope=ALL additionally includes every distinct mobile number from order
      * history (ONLINE + DINE_IN) that has no FCM token — those get SMS instead.
      */
@@ -408,6 +409,10 @@ public class AuditController {
         String scope = body.getOrDefault("scope", "ALL");
         if (title == null || title.isBlank() || message == null || message.isBlank()) {
             return ResponseEntity.badRequest().build();
+        }
+        String testMobile = body.get("testMobile");
+        if (testMobile != null && !testMobile.isBlank()) {
+            return ResponseEntity.ok(fcmService.testPush(testMobile.trim(), title, message));
         }
         Map<String, Object> result = fcmService.broadcast(title, message, "ALL".equalsIgnoreCase(scope));
         log.info("[Audit] Broadcast sent: \"{}\" scope={} result={}", title, scope, result);
