@@ -10,9 +10,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Push "a setting was changed" alerts to the owner's partner-app device(s) —
- * those with owner alerts switched on (Hub → Reach → bell). Push only,
- * fire-and-forget.
+ * Push "a setting was changed" alerts to every partner-app device — always
+ * on, no switch. Push only, fire-and-forget.
  */
 @Slf4j
 @Service
@@ -28,9 +27,9 @@ public class OwnerAlertService {
     private void send(String title, String body) {
         try {
             List<String> tokens = jdbc.queryForList(
-                    "SELECT fcm_token FROM partner_fcm_tokens WHERE owner_alerts = 1", String.class);
+                    "SELECT fcm_token FROM partner_fcm_tokens", String.class);
             if (tokens.isEmpty()) {
-                log.info("[OwnerAlert] no partner device has owner alerts on — switch it on in Hub → Reach. ({})", body);
+                log.info("[OwnerAlert] no partner devices registered ({})", body);
                 return;
             }
             int sent = 0;
