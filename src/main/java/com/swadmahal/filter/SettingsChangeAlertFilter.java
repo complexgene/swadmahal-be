@@ -107,6 +107,13 @@ public class SettingsChangeAlertFilter extends OncePerRequestFilter {
                 return Boolean.TRUE.equals(b.get("enabled"))
                         ? "First-order discount ON · " + num(b.get("percent"), "?") + "% up to ₹" + num(b.get("capRupees"), "?")
                         : "First-order discount turned OFF";
+            case "/menu/config/announcement": {
+                String t = str(b.get("text")).trim();
+                if (t.length() > 80) t = t.substring(0, 77) + "…";
+                return Boolean.TRUE.equals(b.get("enabled"))
+                        ? "Announcement ON: \"" + t + "\""
+                        : "Announcement turned OFF";
+            }
             case "/menu/config/pause-notifications": {
                 String mins = num(b.get("minutes"), "0");
                 return "0".equals(mins) ? "Order notifications resumed" : "Order notifications PAUSED for " + mins + " min";

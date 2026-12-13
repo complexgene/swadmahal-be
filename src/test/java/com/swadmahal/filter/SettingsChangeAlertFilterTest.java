@@ -17,6 +17,9 @@ class SettingsChangeAlertFilterTest {
                 SettingsChangeAlertFilter.describe("/outlet/settings", "PATCH", Map.of("mode", "CLOSED")));
         assertEquals("Order notifications PAUSED for 30 min",
                 SettingsChangeAlertFilter.describe("/menu/config/pause-notifications", "POST", Map.of("minutes", 30)));
+        assertEquals("Announcement ON: \"Closed today for Durga Puja\"",
+                SettingsChangeAlertFilter.describe("/menu/config/announcement", "POST",
+                        Map.of("enabled", true, "text", "Closed today for Durga Puja")));
         assertEquals("Promo code #7 turned OFF",
                 SettingsChangeAlertFilter.describe("/promo-codes/7", "PATCH", Map.of("active", false)));
         assertEquals("Promo code created: SAVE20 · 20% up to ₹60",
