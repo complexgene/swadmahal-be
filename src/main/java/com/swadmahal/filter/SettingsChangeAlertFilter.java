@@ -91,9 +91,8 @@ public class SettingsChangeAlertFilter extends OncePerRequestFilter {
                     String mode = str(b.get("mode"));
                     s.append(" set to ").append("OPEN".equals(mode) ? "OPEN (forced)" : "CLOSED".equals(mode) ? "CLOSED (forced)" : "automatic hours");
                 }
-                if (b.containsKey("openTime") || b.containsKey("closeTime")) {
-                    s.append(" · hours ").append(str(b.get("openTime"))).append("–").append(str(b.get("closeTime")));
-                }
+                if (b.containsKey("openTime")) s.append(" · opens at ").append(time12(str(b.get("openTime"))));
+                if (b.containsKey("closeTime")) s.append(" · closes at ").append(time12(str(b.get("closeTime"))));
                 if (b.containsKey("minOrderEnabled") || b.containsKey("minOrderAmount")) {
                     s.append(" · minimum order ").append(Boolean.parseBoolean(str(b.get("minOrderEnabled"))) ? "₹" + num(b.get("minOrderAmount"), "?") : "off");
                 }
@@ -139,6 +138,17 @@ public class SettingsChangeAlertFilter extends OncePerRequestFilter {
                     return "Promo code #" + path.substring(13) + " edited" + promoDetails(b);
                 }
                 return null;
+        }
+    }
+
+    /** "10:30" → "10:30 AM", "23:00" → "11:00 PM". */
+    static String time12(String hhmm) {
+        try {
+            String[] p = hhmm.split(":");
+            int h = Integer.parseInt(p[0]);
+            return (h % 12 == 0 ? 12 : h % 12) + ":" + p[1] + (h < 12 ? " AM" : " PM");
+        } catch (Exception e) {
+            return hhmm;
         }
     }
 

@@ -15,6 +15,10 @@ class SettingsChangeAlertFilterTest {
                         Map.of("enabled", false, "freeKm", 2.0, "perKmRate", 5)));
         assertEquals("Outlet set to CLOSED (forced)",
                 SettingsChangeAlertFilter.describe("/outlet/settings", "PATCH", Map.of("mode", "CLOSED")));
+        assertEquals("Outlet · opens at 10:30 AM",
+                SettingsChangeAlertFilter.describe("/outlet/settings", "PATCH", Map.of("openTime", "10:30")));
+        assertEquals("Outlet · closes at 11:00 PM",
+                SettingsChangeAlertFilter.describe("/outlet/settings", "PATCH", Map.of("closeTime", "23:00")));
         assertEquals("Order notifications PAUSED for 30 min",
                 SettingsChangeAlertFilter.describe("/menu/config/pause-notifications", "POST", Map.of("minutes", 30)));
         assertEquals("Announcement ON: \"Closed today for Durga Puja\"",
