@@ -87,6 +87,21 @@ public class MenuController {
         return ResponseEntity.ok(menuService.getConfig());
     }
 
+    /**
+     * Per-order charges on ONLINE orders. Body (both optional):
+     * { "packagingChargePerOrder": 10, "platformFee": 5 }
+     */
+    @PostMapping("/config/fees")
+    public ResponseEntity<?> setFees(@RequestBody Map<String, Object> body) {
+        try {
+            Integer packaging = body.get("packagingChargePerOrder") instanceof Number n ? n.intValue() : null;
+            Integer platform = body.get("platformFee") instanceof Number n ? n.intValue() : null;
+            return ResponseEntity.ok(menuService.setOrderFees(packaging, platform));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     /** Body: { "percent": 10, "channel": "online" | "dinein" } — channel defaults to dine-in. */
     @PostMapping("/config/global-discount")
     public ResponseEntity<MenuConfig> setGlobalDiscount(@RequestBody Map<String, Object> body) {

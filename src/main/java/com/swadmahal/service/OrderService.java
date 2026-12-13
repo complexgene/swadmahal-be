@@ -1,5 +1,7 @@
 package com.swadmahal.service;
 
+import com.swadmahal.model.MenuConfig;
+
 import com.swadmahal.dto.OrderItemRequest;
 import com.swadmahal.dto.OrderResponse;
 import com.swadmahal.dto.PlaceOrderRequest;
@@ -242,9 +244,14 @@ public class OrderService {
                 + referralDiscount + pointsRedeemed);
 
         if (!isDineIn) {
+            // Packaging = per-item packing + the flat per-order packaging charge;
+            // platform fee is flat per order. Both set in the partner app (0 = none).
+            MenuConfig fees = menuService.getConfig();
             double packing = items.stream()
-                    .mapToDouble(i -> (i.getUnitPacking() != null ? i.getUnitPacking() : 0.0) * i.getQuantity()).sum();
+                    .mapToDouble(i -> (i.getUnitPacking() != null ? i.getUnitPacking() : 0.0) * i.getQuantity()).sum()
+                    + fees.getPackagingChargePerOrder();
             order.setPackingCharge(packing);
+            order.setPlatformFee((double) fees.getPlatformFee());
         }
 
         order.setInstructions(request.getInstructions());
@@ -323,7 +330,8 @@ public class OrderService {
             // rider collects this on cash orders.
             body.put("orderAmount", order.getOrderAmount()
                     + (order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0)
-                    + (order.getPackingCharge() != null ? order.getPackingCharge() : 0.0));
+                    + (order.getPackingCharge() != null ? order.getPackingCharge() : 0.0)
+                    + (order.getPlatformFee() != null ? order.getPlatformFee() : 0.0));
             body.put("deliveryFee", order.getDeliveryFee());
             restTemplate.postForObject(riderBackendUrl + "/api/internal/orders/assign", body, Map.class);
             log.info("[Riders] Broadcast requested for order {}", order.getOrderId());

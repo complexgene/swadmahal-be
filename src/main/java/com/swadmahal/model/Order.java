@@ -102,6 +102,10 @@ public class Order {
     @Column(name = "packing_charge")
     private Double packingCharge;
 
+    /** Platform fee the customer pays (online orders, flat per order). */
+    @Column(name = "platform_fee")
+    private Double platformFee;
+
     /** Delivery charge waived by a free-delivery promo (for the bill breakdown). */
     @Column(name = "delivery_charge_waived")
     private Double deliveryChargeWaived;

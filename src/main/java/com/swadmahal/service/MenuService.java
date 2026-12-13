@@ -305,6 +305,21 @@ public class MenuService {
         return menuItemRepo.findById(itemId).map(MenuItem::getPackingCharge).filter(p -> p != null && p > 0).orElse(0);
     }
 
+    /** Per-order packaging charge and platform fee for online orders (₹, ≥ 0). */
+    @org.springframework.transaction.annotation.Transactional
+    public MenuConfig setOrderFees(Integer packagingChargePerOrder, Integer platformFee) {
+        MenuConfig cfg = getConfig();
+        if (packagingChargePerOrder != null) {
+            if (packagingChargePerOrder < 0 || packagingChargePerOrder > 500) throw new IllegalArgumentException("Packaging charge must be ₹0–500");
+            cfg.setPackagingChargePerOrder(packagingChargePerOrder);
+        }
+        if (platformFee != null) {
+            if (platformFee < 0 || platformFee > 500) throw new IllegalArgumentException("Platform fee must be ₹0–500");
+            cfg.setPlatformFee(platformFee);
+        }
+        return menuConfigRepo.save(cfg);
+    }
+
     public MenuItem updatePackingCharge(String id, int packingCharge) {
         if (packingCharge < 0) throw new IllegalArgumentException("packingCharge must be >= 0");
         MenuItem m = menuItemRepo.findById(id)

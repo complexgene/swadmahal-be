@@ -171,6 +171,14 @@ public class MenuConfig {
     @Column(name = "min_order_enabled", nullable = false, columnDefinition = "BIT(1) DEFAULT 1")
     private boolean minOrderEnabled = true;
 
+    /** Flat packaging charge (₹) added to every ONLINE order; 0 = none. */
+    @Column(name = "packaging_charge_per_order", nullable = false, columnDefinition = "INT DEFAULT 0")
+    private int packagingChargePerOrder = 0;
+
+    /** Flat platform fee (₹) added to every ONLINE order; 0 = none. */
+    @Column(name = "platform_fee", nullable = false, columnDefinition = "INT DEFAULT 0")
+    private int platformFee = 0;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;

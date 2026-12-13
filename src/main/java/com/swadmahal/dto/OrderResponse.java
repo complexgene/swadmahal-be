@@ -30,7 +30,8 @@ public class OrderResponse {
     private Integer pointsRedeemed;
     private Double deliveryChargeWaived;
     private Double packingCharge;
-    /** What the customer pays: orderAmount + deliveryCharge + packingCharge. */
+    private Double platformFee;
+    /** What the customer pays: orderAmount + deliveryCharge + packingCharge + platformFee. */
     private Double totalPayable;
     private String paymentMethod;
     private String orderStatus;
@@ -113,9 +114,11 @@ public class OrderResponse {
         res.setPointsRedeemed(points > 0 ? points : null);
         res.setDeliveryChargeWaived(order.getDeliveryChargeWaived());
         res.setPackingCharge(order.getPackingCharge());
+        res.setPlatformFee(order.getPlatformFee());
         res.setTotalPayable(round(amount
                 + (order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0)
-                + (order.getPackingCharge() != null ? order.getPackingCharge() : 0)));
+                + (order.getPackingCharge() != null ? order.getPackingCharge() : 0)
+                + (order.getPlatformFee() != null ? order.getPlatformFee() : 0)));
         return res;
     }
 
