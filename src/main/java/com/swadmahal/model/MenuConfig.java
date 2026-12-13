@@ -175,6 +175,10 @@ public class MenuConfig {
     @Column(name = "packaging_charge_per_order", nullable = false, columnDefinition = "INT DEFAULT 0")
     private int packagingChargePerOrder = 0;
 
+    /** Customers can pay online (Razorpay UPI/cards) — switch in partner Settings → Payments. */
+    @Column(name = "online_payment_enabled", nullable = false, columnDefinition = "BIT(1) DEFAULT 0")
+    private boolean onlinePaymentEnabled = false;
+
     /** Flat platform fee (₹) added to every ONLINE order; 0 = none. */
     @Column(name = "platform_fee", nullable = false, columnDefinition = "INT DEFAULT 0")
     private int platformFee = 0;

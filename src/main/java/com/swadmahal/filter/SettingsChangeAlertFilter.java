@@ -106,6 +106,8 @@ public class SettingsChangeAlertFilter extends OncePerRequestFilter {
                 return Boolean.TRUE.equals(b.get("enabled"))
                         ? "First-order discount ON · " + num(b.get("percent"), "?") + "% up to ₹" + num(b.get("capRupees"), "?")
                         : "First-order discount turned OFF";
+            case "/menu/config/online-payment":
+                return "Online payment turned " + (Boolean.TRUE.equals(b.get("enabled")) ? "ON" : "OFF");
             case "/menu/config/fees": {
                 StringBuilder s = new StringBuilder("Order fees changed");
                 if (b.containsKey("packagingChargePerOrder")) s.append(" · packaging ₹").append(num(b.get("packagingChargePerOrder"), "?")).append("/order");

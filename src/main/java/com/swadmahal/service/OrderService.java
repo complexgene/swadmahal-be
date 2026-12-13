@@ -65,6 +65,9 @@ public class OrderService {
     @Value("${rider.backend.url}")
     private String riderBackendUrl;
 
+    @Value("${razorpay.key-id}")
+    private String razorpayKeyId;
+
     @Value("${razorpay.key-secret}")
     private String razorpayKeySecret;
 
@@ -252,6 +255,13 @@ public class OrderService {
                     + fees.getPackagingChargePerOrder();
             order.setPackingCharge(packing);
             order.setPlatformFee((double) fees.getPlatformFee());
+        }
+
+        if ("Razorpay".equals(request.getPaymentMethod())) {
+            verifyRazorpayAmount(request.getRazorpayOrderId(), order.getOrderAmount()
+                    + (order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0)
+                    + (order.getPackingCharge() != null ? order.getPackingCharge() : 0.0)
+                    + (order.getPlatformFee() != null ? order.getPlatformFee() : 0.0));
         }
 
         order.setInstructions(request.getInstructions());
@@ -663,6 +673,30 @@ public class OrderService {
      * Razorpay's documented scheme: HMAC-SHA256 of "{order_id}|{payment_id}"
      * using the account's Key Secret must equal the signature they return.
      */
+    /**
+     * The signature proves the payment belongs to that Razorpay order, but the
+     * Razorpay order's amount was chosen by the app. Check with Razorpay that
+     * it was actually paid and covers what this order costs (₹1 rounding slack).
+     */
+    private void verifyRazorpayAmount(String razorpayOrderId, double payableRupees) {
+        try {
+            com.razorpay.RazorpayClient client = new com.razorpay.RazorpayClient(razorpayKeyId, razorpayKeySecret);
+            com.razorpay.Order rp = client.orders.fetch(razorpayOrderId);
+            long paidPaise = ((Number) rp.get("amount_paid")).longValue();
+            long duePaise = Math.round(payableRupees * 100);
+            if (paidPaise + 100 < duePaise) {
+                log.error("[Razorpay] Order {} paid ₹{} but order total is ₹{} — rejecting",
+                        razorpayOrderId, paidPaise / 100.0, payableRupees);
+                throw new SecurityException("Payment amount doesn't match the order total. "
+                        + "If money was deducted it will be refunded — please call us.");
+            }
+        } catch (com.razorpay.RazorpayException e) {
+            log.error("[Razorpay] Could not fetch order {}: {}", razorpayOrderId, e.getMessage());
+            throw new SecurityException("Could not confirm your payment with Razorpay. "
+                    + "If money was deducted, please call us.");
+        }
+    }
+
     private void verifyRazorpaySignature(PlaceOrderRequest request) {
         String orderId = request.getRazorpayOrderId();
         String paymentId = request.getRazorpayPaymentId();

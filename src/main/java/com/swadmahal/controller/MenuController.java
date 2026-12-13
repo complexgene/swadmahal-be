@@ -87,6 +87,12 @@ public class MenuController {
         return ResponseEntity.ok(menuService.getConfig());
     }
 
+    /** Body: { "enabled": true } — online payment (Razorpay) on/off for customers. */
+    @PostMapping("/config/online-payment")
+    public ResponseEntity<MenuConfig> setOnlinePayment(@RequestBody Map<String, Object> body) {
+        return ResponseEntity.ok(menuService.setOnlinePayment(Boolean.TRUE.equals(body.get("enabled"))));
+    }
+
     /**
      * Per-order charges on ONLINE orders. Body (both optional):
      * { "packagingChargePerOrder": 10, "platformFee": 5 }

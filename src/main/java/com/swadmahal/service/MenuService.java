@@ -305,6 +305,13 @@ public class MenuService {
         return menuItemRepo.findById(itemId).map(MenuItem::getPackingCharge).filter(p -> p != null && p > 0).orElse(0);
     }
 
+    @org.springframework.transaction.annotation.Transactional
+    public MenuConfig setOnlinePayment(boolean enabled) {
+        MenuConfig cfg = getConfig();
+        cfg.setOnlinePaymentEnabled(enabled);
+        return menuConfigRepo.save(cfg);
+    }
+
     /** Per-order packaging charge and platform fee for online orders (₹, ≥ 0). */
     @org.springframework.transaction.annotation.Transactional
     public MenuConfig setOrderFees(Integer packagingChargePerOrder, Integer platformFee) {
