@@ -100,6 +100,19 @@ public class PromoCodeController {
     }
 
     /**
+     * DELETE /v1/promo-codes/{id} — remove an old code for good (staff tidy-up).
+     * Past orders keep the code's name, so their history is unaffected.
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Map<String, String>> delete(@PathVariable Long id) {
+        return promoCodeRepo.findById(id).map(p -> {
+            promoCodeRepo.delete(p);
+            log.info("[PromoCode] Deleted: {}", p.getCode());
+            return ResponseEntity.ok(Map.of("deleted", p.getCode()));
+        }).orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    /**
      * Preview-only check used by the cart screen — does NOT place an order
      * or record a redemption, just tells the customer whether the code
      * would apply and for how much, so they get an explanatory prompt
