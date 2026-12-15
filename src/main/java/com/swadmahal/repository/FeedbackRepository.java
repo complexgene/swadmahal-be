@@ -10,6 +10,7 @@ import com.swadmahal.model.Feedback;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +19,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, Long> {
     List<Feedback> findAllByOrderByCreatedAtDesc();
     boolean existsByOrderId(String orderId);
     Optional<Feedback> findByOrderId(String orderId);
+    List<Feedback> findByOrderIdIn(Collection<String> orderIds);
     List<Feedback> findByCreatedAtBetweenOrderByCreatedAtDesc(LocalDateTime start, LocalDateTime end);
 
     /** Account deletion: drop personal details, keep the ratings. */

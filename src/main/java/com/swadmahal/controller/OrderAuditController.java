@@ -26,6 +26,20 @@ public class OrderAuditController {
         return ResponseEntity.ok(trailService.search(q, date));
     }
 
+    /**
+     * GET /v1/audit/orders/history?to=2026-12-15&days=7
+     * Orders for the `days` IST days ending on `to` (default today), newest first,
+     * each with items and feedback. Max 31 days per call.
+     */
+    @GetMapping("/history")
+    public ResponseEntity<List<Map<String, Object>>> history(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "7") int days) {
+        LocalDate end = to != null ? to : LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        int span = Math.max(1, Math.min(days, 31));
+        return ResponseEntity.ok(trailService.history(end.minusDays(span - 1L), end));
+    }
+
     /** GET /v1/audit/orders/{orderId}/trail */
     @GetMapping("/{orderId}/trail")
     public ResponseEntity<?> trail(@PathVariable String orderId) {

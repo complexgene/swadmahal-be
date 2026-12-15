@@ -75,6 +75,59 @@ public class OrderTrailService {
         return orders.stream().map(this::summary).toList();
     }
 
+    /**
+     * Order history for Analytics → Orders: every order in [from, to] (IST days),
+     * newest first, each with its items and the customer's feedback (if any).
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> history(LocalDate fromDay, LocalDate toDay) {
+        LocalDateTime from = fromDay.atStartOfDay(IST).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        LocalDateTime to = toDay.plusDays(1).atStartOfDay(IST).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime().minusNanos(1);
+        List<Order> orders = new ArrayList<>(orderRepository.findByDateRange(from, to));
+        orders.sort(Comparator.comparing(Order::getOrderDate, Comparator.nullsLast(Comparator.naturalOrder())).reversed());
+
+        Map<String, Feedback> fbByOrder = new HashMap<>();
+        if (!orders.isEmpty()) {
+            for (Feedback f : feedbackRepository.findByOrderIdIn(orders.stream().map(Order::getOrderId).toList())) {
+                fbByOrder.putIfAbsent(f.getOrderId(), f);
+            }
+        }
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Order o : orders) {
+            Map<String, Object> m = summary(o);
+            m.put("paymentMethod", o.getPaymentMethod());
+            m.put("cancelledBy", o.getCancelledBy());
+            m.put("cancelReason", o.getCancelReason());
+            m.put("instructions", o.getInstructions());
+            List<Map<String, Object>> items = new ArrayList<>();
+            if (o.getItems() != null) {
+                o.getItems().forEach(i -> {
+                    Map<String, Object> im = new LinkedHashMap<>();
+                    im.put("name", i.getProductName());
+                    im.put("quantity", i.getQuantity());
+                    im.put("totalPrice", i.getTotalPrice());
+                    items.add(im);
+                });
+            }
+            m.put("items", items);
+            Feedback fb = fbByOrder.get(o.getOrderId());
+            if (fb != null) {
+                Map<String, Object> f = new LinkedHashMap<>();
+                f.put("serviceRating", fb.getServiceRating());
+                f.put("atmosphereRating", fb.getAtmosphereRating());
+                f.put("itemRatings", fb.getItemRatings());
+                f.put("comment", fb.getComment());
+                f.put("time", ist(fb.getCreatedAt()));
+                m.put("feedback", f);
+            } else {
+                m.put("feedback", null);
+            }
+            out.add(m);
+        }
+        return out;
+    }
+
     private Map<String, Object> summary(Order o) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("orderId", o.getOrderId());
