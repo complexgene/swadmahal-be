@@ -24,6 +24,7 @@ import com.swadmahal.service.FcmService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import com.swadmahal.service.OutletService;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -53,7 +54,8 @@ public class AuditController {
 
     /**
      * POST /v1/audit/purchase
-     * Body: { "itemName": "Oil", "amount": 250.0, "note": "optional", "date": "2026-07-07" }
+     * Body: { "itemName": "Oil", "amount": 250.0, "note": "optional", "date": "2026-07-07", "paid": true }
+     * "paid" is optional (default true); false records the purchase as due.
      */
     @PostMapping("/purchase")
     public ResponseEntity<AuditPurchase> addPurchase(@RequestBody Map<String, Object> body) {
@@ -63,8 +65,12 @@ public class AuditController {
         p.setNote(body.containsKey("note") ? body.get("note").toString() : null);
         String date = body.containsKey("date") ? body.get("date").toString() : LocalDate.now().toString();
         p.setEntryDate(LocalDate.parse(date));
+        boolean paid = body.get("paid") == null || Boolean.parseBoolean(body.get("paid").toString());
+        p.setPaid(paid);
+        if (paid) p.setPaidOn(p.getEntryDate());
         AuditPurchase saved = purchaseRepo.save(p);
-        log.info("[Audit] Purchase added: {} ₹{} on {}", saved.getItemName(), saved.getAmount(), saved.getEntryDate());
+        log.info("[Audit] Purchase added: {} ₹{} on {} ({})", saved.getItemName(), saved.getAmount(),
+                saved.getEntryDate(), paid ? "paid" : "due");
         return ResponseEntity.ok(saved);
     }
 
@@ -190,14 +196,8 @@ public class AuditController {
             Double revenue = revenueTotal > 0 ? revenueTotal : null;
             Double pl = revenue != null ? revenue - totalSpend : (totalSpend > 0 ? -totalSpend : null);
 
-            List<Map<String, Object>> purchaseList = dayPurchases.stream().map(p -> {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", p.getId());
-                m.put("itemName", p.getItemName());
-                m.put("amount", p.getAmount());
-                m.put("note", p.getNote());
-                return m;
-            }).collect(Collectors.toList());
+            List<Map<String, Object>> purchaseList = dayPurchases.stream()
+                    .map(this::purchaseMap).collect(Collectors.toList());
 
             List<Map<String, Object>> manualSalesList = daySales.stream().map(s -> {
                 Map<String, Object> m = new LinkedHashMap<>();
@@ -248,6 +248,55 @@ public class AuditController {
         }
 
         return ResponseEntity.ok(result);
+    }
+
+    /**
+     * PATCH /v1/audit/purchase/{id}/paid
+     * Body: { "paid": true, "paidOn": "2026-12-15" (optional, default today) }
+     * Marks a due purchase as paid, or flips it back to due.
+     */
+    @PatchMapping("/purchase/{id}/paid")
+    public ResponseEntity<?> setPurchasePaid(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Optional<AuditPurchase> found = purchaseRepo.findById(id);
+        if (found.isEmpty()) return ResponseEntity.notFound().build();
+        AuditPurchase p = found.get();
+        boolean paid = body.get("paid") == null || Boolean.parseBoolean(body.get("paid").toString());
+        p.setPaid(paid);
+        if (paid) {
+            Object on = body.get("paidOn");
+            p.setPaidOn(on != null && !on.toString().isBlank() ? LocalDate.parse(on.toString()) : LocalDate.now(OutletService.IST));
+        } else {
+            p.setPaidOn(null);
+        }
+        AuditPurchase saved = purchaseRepo.save(p);
+        log.info("[Audit] Purchase {} marked {}", id, paid ? "paid" : "due");
+        return ResponseEntity.ok(purchaseMap(saved));
+    }
+
+    /**
+     * GET /v1/audit/purchases/due
+     * Everything still owed, across all months: { totalDue, count, items: [...] }
+     */
+    @GetMapping("/purchases/due")
+    public ResponseEntity<Map<String, Object>> duePurchases() {
+        List<AuditPurchase> due = purchaseRepo.findDue();
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("totalDue", due.stream().mapToDouble(AuditPurchase::getAmount).sum());
+        res.put("count", due.size());
+        res.put("items", due.stream().map(this::purchaseMap).collect(Collectors.toList()));
+        return ResponseEntity.ok(res);
+    }
+
+    private Map<String, Object> purchaseMap(AuditPurchase p) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", p.getId());
+        m.put("date", p.getEntryDate() != null ? p.getEntryDate().toString() : null);
+        m.put("itemName", p.getItemName());
+        m.put("amount", p.getAmount());
+        m.put("note", p.getNote());
+        m.put("paid", p.isPaidOrLegacy());
+        m.put("paidOn", p.getPaidOn() != null ? p.getPaidOn().toString() : null);
+        return m;
     }
 
     /**
