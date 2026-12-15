@@ -106,6 +106,8 @@ public class SettingsChangeAlertFilter extends OncePerRequestFilter {
                 return Boolean.TRUE.equals(b.get("enabled"))
                         ? "First-order discount ON · " + num(b.get("percent"), "?") + "% up to ₹" + num(b.get("capRupees"), "?")
                         : "First-order discount turned OFF";
+            case "/menu/config/support-phone":
+                return "Customer support number → " + b.getOrDefault("phone", "?");
             case "/menu/config/online-payment":
                 return "Online payment turned " + (Boolean.TRUE.equals(b.get("enabled")) ? "ON" : "OFF");
             case "/menu/config/fees": {

@@ -94,6 +94,23 @@ public class MenuController {
     }
 
     /**
+     * Customer support number (WhatsApp us / Help & Support in the customer app).
+     * Body: { "phone": "9876543210" } — 10 digits, +91 / spaces / dashes are stripped.
+     */
+    @PostMapping("/config/support-phone")
+    public ResponseEntity<?> setSupportPhone(@RequestBody Map<String, Object> body) {
+        String raw = body.get("phone") == null ? "" : body.get("phone").toString();
+        String digits = raw.replaceAll("\\D", "");
+        if (digits.length() == 12 && digits.startsWith("91")) digits = digits.substring(2);
+        if (!digits.matches("[6-9]\\d{9}")) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Enter a 10-digit Indian mobile number"));
+        }
+        MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(() -> menuConfigRepo.save(new MenuConfig()));
+        cfg.setSupportPhone(digits);
+        return ResponseEntity.ok(menuConfigRepo.save(cfg));
+    }
+
+    /**
      * Per-order charges on ONLINE orders. Body (both optional):
      * { "packagingChargePerOrder": 10, "platformFee": 5 }
      */

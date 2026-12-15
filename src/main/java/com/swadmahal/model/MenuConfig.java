@@ -94,6 +94,13 @@ public class MenuConfig {
     private String closingReminderTime;
 
     /**
+     * Number customers reach us on (customer app "WhatsApp us" / Help & Support),
+     * 10 digits. Editable in partner Settings → Contact. null = app's built-in default.
+     */
+    @Column(name = "support_phone", length = 15)
+    private String supportPhone;
+
+    /**
      * Minimum partner app version that is allowed to run.
      * Format: "major.minor.patch" (e.g. "1.0.2").
      * If the running app's versionName is older than this, a force-update dialog is shown.
