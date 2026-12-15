@@ -85,6 +85,14 @@ public class MenuConfig {
     @Column(name = "notifications_paused_until")
     private LocalDateTime notificationsPausedUntil;
 
+    /** Closing checklist (Kitchen banner + repeating push) — on unless switched off. null = on. */
+    @Column(name = "closing_reminder_enabled")
+    private Boolean closingReminderEnabled;
+
+    /** IST time the closing checklist becomes due, "HH:mm". null = 22:30. */
+    @Column(name = "closing_reminder_time", length = 5)
+    private String closingReminderTime;
+
     /**
      * Minimum partner app version that is allowed to run.
      * Format: "major.minor.patch" (e.g. "1.0.2").
