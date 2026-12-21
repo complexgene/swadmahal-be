@@ -31,6 +31,7 @@ public class CampaignService {
     private final FcmService fcmService;
     private final SmsService smsService;
     private final GuestPushService guestPushService;
+    private final NotificationTrackingService tracking;
 
     public record Result(int push, int sms, int pushFailed, int smsFailed, int skipped, double smsCostInr,
                          List<String> failedPhones, boolean dryRun, int guests) {}
@@ -74,6 +75,10 @@ public class CampaignService {
         });
 
         boolean smsBlocked = hasLink(message);
+        // Track taps on the push part (not SMS): one send row per Reach broadcast.
+        Long sendId = dryRun ? null : tracking.newSend("REACH", null, pushTitle, message);
+        Map<String, String> data = sendId == null ? null : NotificationTrackingService.data(sendId);
+        List<NotificationTrackingService.Recipient> recipients = new ArrayList<>();
         int push = 0, sms = 0, pushFailed = 0, smsFailed = 0, skipped = 0;
         List<String> failed = new ArrayList<>();
         for (String raw : new LinkedHashSet<>(phones)) {
@@ -82,7 +87,10 @@ public class CampaignService {
             String text = personalise(message, names.get(phone));
             if (withToken.contains(phone)) {
                 if (dryRun) { push++; continue; }
-                if (fcmService.pushToCustomer(phone, pushTitle, text)) push++;
+                if (fcmService.pushToCustomer(phone, pushTitle, text, data)) {
+                    push++;
+                    recipients.add(new NotificationTrackingService.Recipient(phone, phone, null));
+                }
                 else { pushFailed++; failed.add(phone); }
             } else if (smsBlocked) {
                 skipped++;
@@ -97,11 +105,15 @@ public class CampaignService {
             if (dryRun) {
                 guests = guestPushService.guestTokens().size();
             } else {
-                int[] g = guestPushService.send(pushTitle, personalise(message, null));
+                Map<String, String> guestTokens = guestPushService.guestTokensByVisitor();
+                int[] g = guestPushService.sendToTokens(new ArrayList<>(guestTokens.values()), pushTitle,
+                        personalise(message, null), data);
+                guestTokens.keySet().forEach(v -> recipients.add(new NotificationTrackingService.Recipient("v:" + v, null, null)));
                 guests = g[0];
                 pushFailed += g[1];
             }
         }
+        if (sendId != null) tracking.addRecipients(sendId, recipients);
         if (!dryRun) {
             log.info("[Campaign] \"{}\" → push {}, sms {}, failed {}/{}, skipped {}",
                     pushTitle, push, sms, pushFailed, smsFailed, skipped);

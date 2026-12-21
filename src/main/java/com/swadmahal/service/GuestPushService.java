@@ -9,7 +9,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Push to app installs that haven't logged in (guest_push_devices), for
@@ -32,7 +34,24 @@ public class GuestPushService {
 
     /** Returns {sent, failed}. Stale tokens are deleted. */
     public int[] send(String title, String body) {
-        List<String> tokens = guestTokens();
+        return sendToTokens(guestTokens(), title, body, null);
+    }
+
+    public int[] send(String title, String body, Map<String, String> data) {
+        return sendToTokens(guestTokens(), title, body, data);
+    }
+
+    /** Guests not logged in: visitor id -> token (for per-device rotation and tracking). */
+    public Map<String, String> guestTokensByVisitor() {
+        Map<String, String> out = new LinkedHashMap<>();
+        jdbc.query("SELECT g.visitor_id, g.fcm_token FROM guest_push_devices g "
+                + "WHERE g.fcm_token NOT IN (SELECT fcm_token FROM customer_fcm_tokens)",
+                rs -> { out.put(rs.getString(1), rs.getString(2)); });
+        return out;
+    }
+
+    /** Returns {sent, failed}. Stale tokens are deleted. */
+    public int[] sendToTokens(List<String> tokens, String title, String body, Map<String, String> data) {
         if (tokens.isEmpty()) return new int[]{0, 0};
         FirebaseApp app;
         try {
@@ -46,7 +65,9 @@ public class GuestPushService {
         List<String> stale = new ArrayList<>();
         for (int i = 0; i < tokens.size(); i += 500) {
             List<String> chunk = tokens.subList(i, Math.min(i + 500, tokens.size()));
-            MulticastMessage message = MulticastMessage.builder()
+            MulticastMessage.Builder mb = MulticastMessage.builder();
+            if (data != null && !data.isEmpty()) mb.putAllData(data);
+            MulticastMessage message = mb
                     .addAllTokens(chunk)
                     .setNotification(Notification.builder().setTitle(title).setBody(body).build())
                     .setAndroidConfig(AndroidConfig.builder()

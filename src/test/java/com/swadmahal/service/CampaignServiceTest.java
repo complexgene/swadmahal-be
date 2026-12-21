@@ -17,7 +17,8 @@ class CampaignServiceTest {
     private final FcmService fcm = mock(FcmService.class);
     private final SmsService sms = mock(SmsService.class);
     private final GuestPushService guests = mock(GuestPushService.class);
-    private final CampaignService service = new CampaignService(jdbc, fcm, sms, guests);
+    private final NotificationTrackingService tracking = mock(NotificationTrackingService.class);
+    private final CampaignService service = new CampaignService(jdbc, fcm, sms, guests, tracking);
 
     @Test
     void personalisesWithFirstNameAndTidiesWhenMissing() {
@@ -37,7 +38,7 @@ class CampaignServiceTest {
     void pushForAppUsersSmsForOthers() {
         when(jdbc.queryForList(contains("customer_fcm_tokens"), eq(String.class))).thenReturn(List.of("9000000001"));
         doNothing().when(jdbc).query(anyString(), any(RowCallbackHandler.class));
-        when(fcm.pushToCustomer(eq("9000000001"), any(), any())).thenReturn(true);
+        when(fcm.pushToCustomer(eq("9000000001"), any(), any(), any())).thenReturn(true);
         when(sms.sendSms(eq("9000000002"), any())).thenReturn(true);
 
         CampaignService.Result r = service.send(List.of("9000000001", "9000000002", "12345"), "Offer", "Hi {name}", false);
@@ -74,9 +75,13 @@ class CampaignServiceTest {
         assertEquals(3, dry.guests());
         verify(guests, never()).send(anyString(), anyString());
 
-        when(guests.send("x", "Hi, offer")).thenReturn(new int[]{2, 1});
+        when(guests.guestTokensByVisitor()).thenReturn(java.util.Map.of("v1", "t1", "v2", "t2", "v3", "t3"));
+        when(tracking.newSend(any(), any(), any(), any())).thenReturn(7L);
+        when(guests.sendToTokens(anyList(), eq("x"), eq("Hi, offer"), eq(java.util.Map.of("nid", "7"))))
+                .thenReturn(new int[]{2, 1});
         CampaignService.Result real = service.send(List.of(), "x", "Hi {name}, offer", false, true);
         assertEquals(2, real.guests());
         assertEquals(1, real.pushFailed());
+        verify(tracking).addRecipients(eq(7L), argThat(r -> r.size() == 3));
     }
 }

@@ -93,6 +93,10 @@ public class MenuConfig {
     @Column(name = "closing_reminder_time", length = 5)
     private String closingReminderTime;
 
+    /** Meal-time customer push nudges (lunch/snacks/dinner/late night). null = off. */
+    @Column(name = "meal_nudges_enabled")
+    private Boolean mealNudgesEnabled;
+
     /**
      * Number customers reach us on (customer app "WhatsApp us" / Help & Support),
      * 10 digits. Editable in partner Settings → Contact. null = app's built-in default.

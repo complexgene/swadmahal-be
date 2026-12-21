@@ -247,6 +247,14 @@ public class FcmService {
      * @return true if the push or SMS was accepted for delivery
      */
     /** Push only (no SMS fallback) to one customer's registered device; true if accepted. */
+    /** Push-only to one customer with tracking data (no SMS fallback). */
+    public boolean pushToCustomer(String mobileNumber, String title, String body, Map<String, String> data) {
+        if (mobileNumber == null || mobileNumber.isBlank()) return false;
+        return customerTokenRepo.findByMobileNumber(mobileNumber)
+                .map(t -> sendPushToTokens(title, body, List.of(t.getFcmToken()), data) > 0)
+                .orElse(false);
+    }
+
     public boolean pushToCustomer(String mobileNumber, String title, String body) {
         if (mobileNumber == null || mobileNumber.isBlank()) return false;
         return customerTokenRepo.findByMobileNumber(mobileNumber)
@@ -293,6 +301,11 @@ public class FcmService {
     }
 
     private int sendPushToTokens(String title, String body, List<String> tokens) {
+        return sendPushToTokens(title, body, tokens, null);
+    }
+
+    /** data: extra key/values for the app, e.g. {"nid": "123"} so taps can be counted. */
+    private int sendPushToTokens(String title, String body, List<String> tokens, Map<String, String> data) {
         if (customerApp == null) {
             log.warn("[FCM] Customer Firebase app not initialized — skipping customer push");
             return 0;
@@ -305,7 +318,9 @@ public class FcmService {
         // FCM multicast caps out at 500 tokens per call — chunk if needed.
         for (int i = 0; i < tokens.size(); i += 500) {
             List<String> chunk = tokens.subList(i, Math.min(i + 500, tokens.size()));
-            MulticastMessage message = MulticastMessage.builder()
+            MulticastMessage.Builder mb = MulticastMessage.builder();
+            if (data != null && !data.isEmpty()) mb.putAllData(data);
+            MulticastMessage message = mb
                     .addAllTokens(chunk)
                     .setNotification(Notification.builder().setTitle(title).setBody(body).build())
                     .setAndroidConfig(AndroidConfig.builder()
