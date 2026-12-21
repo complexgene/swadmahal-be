@@ -11,6 +11,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -24,7 +25,10 @@ class DeliveryChargeServiceTest {
         MenuConfigRepository repo = mock(MenuConfigRepository.class);
         when(repo.findById(1)).thenReturn(Optional.of(cfg));
         when(repo.save(any())).thenAnswer(i -> i.getArgument(0));
-        DeliveryChargeService s = new DeliveryChargeService(repo);
+        RoadDistanceService road = mock(RoadDistanceService.class);
+        // Router "down" → straight-line distance, which these tests assume.
+        when(road.shortestKm(anyDouble(), anyDouble(), anyDouble(), anyDouble())).thenReturn(java.util.OptionalDouble.empty());
+        DeliveryChargeService s = new DeliveryChargeService(repo, road);
         ReflectionTestUtils.setField(s, "outletLatitude", 22.89);
         ReflectionTestUtils.setField(s, "outletLongitude", 88.02);
         ReflectionTestUtils.setField(s, "maxKm", 15.0);

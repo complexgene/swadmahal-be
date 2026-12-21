@@ -31,8 +31,24 @@ public class RoadDistanceService {
     @Value("${routing.osrm-url:https://router.project-osrm.org}")
     private String osrmUrl;
 
+    /** Recent answers, keyed by both points rounded to ~10 m — the menu and checkout ask for the same address a lot. */
+    private final java.util.Map<String, Double> cache = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int CACHE_LIMIT = 5000;
+
     /** Road distance in km, or empty if the routing server is unreachable or finds no route. */
     public OptionalDouble shortestKm(double fromLat, double fromLng, double toLat, double toLng) {
+        String key = String.format(Locale.ROOT, "%.4f,%.4f;%.4f,%.4f", fromLat, fromLng, toLat, toLng);
+        Double cached = cache.get(key);
+        if (cached != null) return OptionalDouble.of(cached);
+        OptionalDouble km = lookup(fromLat, fromLng, toLat, toLng);
+        if (km.isPresent()) {
+            if (cache.size() >= CACHE_LIMIT) cache.clear();
+            cache.put(key, km.getAsDouble());
+        }
+        return km;
+    }
+
+    private OptionalDouble lookup(double fromLat, double fromLng, double toLat, double toLng) {
         String url = String.format(Locale.ROOT,
                 "%s/route/v1/driving/%f,%f;%f,%f?overview=false&alternatives=3",
                 osrmUrl, fromLng, fromLat, toLng, toLat);

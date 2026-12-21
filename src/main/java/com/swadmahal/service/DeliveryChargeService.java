@@ -34,6 +34,7 @@ public class DeliveryChargeService {
     private double outletLongitude;
 
     private final MenuConfigRepository menuConfigRepo;
+    private final RoadDistanceService roadDistance;
 
     @Value("${delivery.max-km:12}")
     private double maxKm;
@@ -74,7 +75,13 @@ public class DeliveryChargeService {
      *                 serviceable quote so they can complete the order flow.
      */
     public Quote quote(double customerLatitude, double customerLongitude, boolean reviewer) {
-        double km = distanceKm(outletLatitude, outletLongitude, customerLatitude, customerLongitude);
+        // Shortest road route (what a rider actually travels), like the
+        // distance a maps app shows; straight line only if routing is down.
+        double straight = distanceKm(outletLatitude, outletLongitude, customerLatitude, customerLongitude);
+        double km = reviewer || straight > maxKm * 3
+                ? straight // far away (e.g. reviewer abroad): don't ask the router
+                : roadDistance.shortestKm(outletLatitude, outletLongitude, customerLatitude, customerLongitude)
+                        .orElse(straight);
         double roundedKm = Math.round(km * 10) / 10.0;
         Settings s = settings();
         if (reviewer) {
