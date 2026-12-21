@@ -34,8 +34,13 @@ public class CustomerReachController {
                          String lastOrder, Integer daysSinceLastOrder, boolean loggedIn, String app,
                          boolean iosWaitlist, String platform) {}
 
+    /**
+     * guestPlatforms: app installs registered for notifications without a
+     * login, by phone type ("android"/"ios"/"unknown"); guestLastSeenDays:
+     * days since the most recent of them opened the app.
+     */
     public record Reach(int canNotify, int cannotNotify, List<Person> withoutPush, List<Person> customers,
-                        int guestDevices) {}
+                        int guestDevices, Map<String, Integer> guestPlatforms, Integer guestLastSeenDays) {}
 
     private final CampaignService campaignService;
 
@@ -89,8 +94,13 @@ public class CustomerReachController {
 
         List<Person> all = new ArrayList<>(people.values());
         List<Person> without = all.stream().filter(p -> !"PUSH".equals(p.app())).toList();
+        Map<String, Integer> guestPlatforms = new LinkedHashMap<>();
+        jdbc.query("SELECT COALESCE(platform, 'unknown') p, COUNT(*) n FROM guest_push_devices GROUP BY p",
+                rs -> { guestPlatforms.put(rs.getString("p"), rs.getInt("n")); });
+        Integer guestLastSeenDays = jdbc.queryForObject(
+                "SELECT DATEDIFF(CURDATE(), MAX(updated_at)) FROM guest_push_devices", Integer.class);
         return ResponseEntity.ok(new Reach(all.size() - without.size(), without.size(), without, all,
-                campaignService.guestDeviceCount()));
+                campaignService.guestDeviceCount(), guestPlatforms, guestLastSeenDays));
     }
 
     private static Person person(String phone, String name, int orders, int online, int dine, String last,
