@@ -32,6 +32,7 @@ public class OutletBrandController {
                     rs -> { counts.put(rs.getString(1), rs.getInt(2)); });
         }
         List<Map<String, Object>> out = new ArrayList<>();
+        Double kitchen = outlets.kitchenRating();
         for (OutletBrandService.Outlet o : all ? outlets.all() : outlets.active()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", o.id());
@@ -41,6 +42,12 @@ public class OutletBrandController {
             m.put("vegOnly", o.vegOnly());
             m.put("active", o.active());
             m.put("sortOrder", o.sortOrder());
+            m.put("rating", OutletBrandService.shownRating(o, kitchen)); // what customers see; null = none
+            if (all) {
+                m.put("ratingMode", o.ratingMode());
+                m.put("ratingValue", o.ratingValue());
+                m.put("kitchenRating", kitchen);
+            }
             if (all) m.put("itemCount", counts.getOrDefault(o.id(), 0));
             out.add(m);
         }

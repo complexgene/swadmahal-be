@@ -28,8 +28,15 @@ public class OutletBrandService {
 
     private final JdbcTemplate jdbc;
 
+    /**
+     * ratingMode: AUTO = the kitchen's real average from customer feedback
+     * (shown only when it's at least {@link #MIN_SHOWN_RATING}), CUSTOM = the
+     * owner's ratingValue, HIDDEN = no rating on this outlet.
+     */
     public record Outlet(String id, String name, String tagline, String logo, boolean vegOnly,
-                         boolean active, int sortOrder) {}
+                         boolean active, int sortOrder, String ratingMode, Double ratingValue) {}
+
+    public static final double MIN_SHOWN_RATING = 4.6;
 
     @PostConstruct
     public void init() {
@@ -43,6 +50,8 @@ public class OutletBrandService {
                   active BOOLEAN NOT NULL DEFAULT TRUE,
                   sort_order INT NOT NULL DEFAULT 0
                 )""");
+        jdbc.execute("ALTER TABLE outlets ADD COLUMN IF NOT EXISTS rating_mode VARCHAR(8) NOT NULL DEFAULT 'AUTO'");
+        jdbc.execute("ALTER TABLE outlets ADD COLUMN IF NOT EXISTS rating_value DECIMAL(2,1)");
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM outlets", Integer.class);
         if (n != null && n > 0) return;
         jdbc.update("INSERT INTO outlets VALUES (?,?,?,?,?,?,?)", DEFAULT_OUTLET, "Swadmahal",
@@ -55,9 +64,11 @@ public class OutletBrandService {
     }
 
     public List<Outlet> all() {
-        return jdbc.query("SELECT id, name, tagline, logo, veg_only, active, sort_order FROM outlets ORDER BY sort_order, name",
+        return jdbc.query("SELECT id, name, tagline, logo, veg_only, active, sort_order, rating_mode, rating_value "
+                        + "FROM outlets ORDER BY sort_order, name",
                 (rs, i) -> new Outlet(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                        rs.getBoolean(5), rs.getBoolean(6), rs.getInt(7)));
+                        rs.getBoolean(5), rs.getBoolean(6), rs.getInt(7), rs.getString(8),
+                        rs.getObject(9) == null ? null : rs.getDouble(9)));
     }
 
     public List<Outlet> active() {
@@ -107,6 +118,36 @@ public class OutletBrandService {
             jdbc.update("UPDATE outlets SET active = ? WHERE id = ?", a, id);
         }
         if (body.get("sortOrder") instanceof Number n) jdbc.update("UPDATE outlets SET sort_order = ? WHERE id = ?", n.intValue(), id);
+        if (body.get("ratingMode") instanceof String mode) {
+            if (!Set.of("AUTO", "CUSTOM", "HIDDEN").contains(mode)) throw new IllegalArgumentException("ratingMode: AUTO, CUSTOM or HIDDEN");
+            if ("CUSTOM".equals(mode) && !(body.get("ratingValue") instanceof Number)) {
+                throw new IllegalArgumentException("Enter the rating to show");
+            }
+            jdbc.update("UPDATE outlets SET rating_mode = ? WHERE id = ?", mode, id);
+        }
+        if (body.get("ratingValue") instanceof Number v) {
+            double r = Math.round(v.doubleValue() * 10) / 10.0;
+            if (r < 1 || r > 5) throw new IllegalArgumentException("Rating must be between 1.0 and 5.0");
+            jdbc.update("UPDATE outlets SET rating_value = ? WHERE id = ?", r, id);
+        }
+    }
+
+    /** The kitchen's real average rating from customer feedback, or null with no ratings yet. */
+    public Double kitchenRating() {
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT COUNT(service_rating) AS n, AVG(service_rating) AS avg FROM feedback WHERE service_rating > 0");
+        long count = ((Number) row.get("n")).longValue();
+        if (count == 0 || row.get("avg") == null) return null;
+        return Math.round(((Number) row.get("avg")).doubleValue() * 10) / 10.0;
+    }
+
+    /** Rating the customer app shows for this outlet, or null for none. */
+    public static Double shownRating(Outlet o, Double kitchen) {
+        return switch (o.ratingMode() == null ? "AUTO" : o.ratingMode()) {
+            case "CUSTOM" -> o.ratingValue();
+            case "HIDDEN" -> null;
+            default -> kitchen != null && kitchen >= MIN_SHOWN_RATING ? kitchen : null;
+        };
     }
 
     static String slug(String name) {

@@ -11,4 +11,17 @@ class OutletBrandServiceTest {
         assertEquals("oye-tandoors", OutletBrandService.slug("  Oye Tandoors! "));
         assertEquals("outlet", OutletBrandService.slug("স্বাদমহল"));
     }
+
+    private static OutletBrandService.Outlet outlet(String mode, Double value) {
+        return new OutletBrandService.Outlet("x", "X", null, null, false, true, 1, mode, value);
+    }
+
+    @Test
+    void shownRating() {
+        assertEquals(4.7, OutletBrandService.shownRating(outlet("AUTO", null), 4.7));
+        assertEquals(null, OutletBrandService.shownRating(outlet("AUTO", null), 4.4));
+        assertEquals(null, OutletBrandService.shownRating(outlet("AUTO", null), null));
+        assertEquals(4.8, OutletBrandService.shownRating(outlet("CUSTOM", 4.8), 4.2));
+        assertEquals(null, OutletBrandService.shownRating(outlet("HIDDEN", null), 4.9));
+    }
 }
