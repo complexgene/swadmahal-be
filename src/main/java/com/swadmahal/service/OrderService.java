@@ -156,6 +156,7 @@ public class OrderService {
             item.setProductId(req.getProductId());
             item.setProductName(req.getProductName());
             item.setQuantity(req.getQuantity());
+            item.setOutletId(menuService.outletOf(req.getProductId()));
             item.setItemStatus("NEW");
             // Online orders always leave as a parcel; dine-in items can be TABLE or PARCEL
             item.setDeliveryType(!isDineIn || "PARCEL".equals(req.getDeliveryType()) ? "PARCEL" : "TABLE");

@@ -60,4 +60,8 @@ public class OrderItem {
     /** Delivery type: TABLE | PARCEL */
     @Column(name = "delivery_type", nullable = false)
     private String deliveryType = "TABLE";
+
+    /** Outlet (brand) the item was sold under, snapshotted at order time. null = "swadmahal". */
+    @Column(name = "outlet_id", length = 32)
+    private String outletId;
 }

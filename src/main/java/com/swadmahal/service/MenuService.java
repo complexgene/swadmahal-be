@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -22,6 +23,7 @@ public class MenuService {
 
     private final MenuItemRepository menuItemRepo;
     private final MenuConfigRepository menuConfigRepo;
+    private final OutletBrandService outletBrands;
 
     // ── Seed ──────────────────────────────────────────────────────────────────
 
@@ -137,9 +139,11 @@ public class MenuService {
      */
     public List<Map<String, Object>> getMenuForCustomer(boolean online) {
         MenuConfig cfg = getConfig();
+        Set<String> live = outletBrands.activeIds();
         return menuItemRepo.findByActiveTrueOrderByCategoryAscNameAsc()
                 .stream()
                 .filter(m -> availableOn(m, online))
+                .filter(m -> live.contains(outletOf(m)))  // hidden outlets stay off the customer menu
                 .map(m -> toResponse(m, cfg, online, false))
                 .collect(Collectors.toList());
     }
@@ -301,6 +305,25 @@ public class MenuService {
     }
 
     /** Packing charge per unit for online orders (0 if none / unknown item). */
+    static String outletOf(MenuItem m) {
+        return m.getOutletId() == null || m.getOutletId().isBlank()
+                ? OutletBrandService.DEFAULT_OUTLET : m.getOutletId();
+    }
+
+    /** Outlet of a menu item, for snapshotting onto order items. */
+    public String outletOf(String itemId) {
+        return menuItemRepo.findById(itemId).map(MenuService::outletOf).orElse(OutletBrandService.DEFAULT_OUTLET);
+    }
+
+    @Transactional
+    public MenuItem setOutlet(String itemId, String outletId) {
+        if (!outletBrands.exists(outletId)) throw new IllegalArgumentException("Unknown outlet: " + outletId);
+        MenuItem m = menuItemRepo.findById(itemId)
+                .orElseThrow(() -> new IllegalArgumentException("Menu item not found: " + itemId));
+        m.setOutletId(OutletBrandService.DEFAULT_OUTLET.equals(outletId) ? null : outletId);
+        return menuItemRepo.save(m);
+    }
+
     public int packingCharge(String itemId) {
         return menuItemRepo.findById(itemId).map(MenuItem::getPackingCharge).filter(p -> p != null && p > 0).orElse(0);
     }
@@ -370,6 +393,7 @@ public class MenuService {
         r.put("name", m.getName());
         r.put("nameBn", m.getNameBn());
         r.put("category", m.getCategory());
+        r.put("outlet", outletOf(m));
         r.put("basePrice", base);
         r.put("itemDiscountPercent", m.getItemDiscountPercent());
         r.put("globalDiscountPercent", global);

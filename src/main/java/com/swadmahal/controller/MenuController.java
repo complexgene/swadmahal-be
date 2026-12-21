@@ -315,6 +315,9 @@ public class MenuController {
         try {
             MenuItem created = menuService.addItem(id, name, category, basePrice, nameBn, isVeg,
                     image, onlinePrice, availableOnline, availableDineIn);
+            if (body.get("outlet") instanceof String outlet && !outlet.isBlank()) {
+                created = menuService.setOutlet(created.getId(), outlet);
+            }
             return ResponseEntity.ok(created);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
@@ -357,6 +360,13 @@ public class MenuController {
         }
         if (body.get("packingCharge") instanceof Number pc) {
             updated = menuService.updatePackingCharge(id, pc.intValue());
+        }
+        if (body.get("outlet") instanceof String outlet && !outlet.isBlank()) {
+            try {
+                updated = menuService.setOutlet(id, outlet);
+            } catch (IllegalArgumentException e) {
+                return ResponseEntity.badRequest().build();
+            }
         }
         return ResponseEntity.ok(updated);
     }

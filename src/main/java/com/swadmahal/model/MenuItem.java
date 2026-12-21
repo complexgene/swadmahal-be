@@ -83,6 +83,10 @@ public class MenuItem {
     @Column(name = "packing_charge", nullable = false, columnDefinition = "INT DEFAULT 0")
     private Integer packingCharge = 0;
 
+    /** Which outlet (brand) sells this item — see OutletBrandService. null = "swadmahal". */
+    @Column(name = "outlet_id", length = 32)
+    private String outletId;
+
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;

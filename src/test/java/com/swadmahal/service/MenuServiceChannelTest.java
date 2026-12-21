@@ -45,7 +45,9 @@ class MenuServiceChannelTest {
         when(items.findById("1")).thenReturn(Optional.of(both));
         when(items.findById("2")).thenReturn(Optional.of(sameOnBoth));
         when(items.findById("3")).thenReturn(Optional.of(dineInOnly));
-        return new MenuService(items, config);
+        OutletBrandService outlets = mock(OutletBrandService.class);
+        when(outlets.activeIds()).thenReturn(java.util.Set.of("swadmahal"));
+        return new MenuService(items, config, outlets);
     }
 
     @Test
