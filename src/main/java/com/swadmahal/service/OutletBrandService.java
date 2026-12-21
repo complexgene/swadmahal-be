@@ -57,7 +57,7 @@ public class OutletBrandService {
         jdbc.update("INSERT INTO outlets VALUES (?,?,?,?,?,?,?)", DEFAULT_OUTLET, "Swadmahal",
                 "Bengali · North Indian · Thalis & Biryani", null, false, true, 1);
         jdbc.update("INSERT INTO outlets VALUES (?,?,?,?,?,?,?)", "yum-veg", "Yum Veg Restaurant",
-                "Pure veg · North Indian · Chinese", null, true, false, 2);
+                "North Indian · Chinese", null, true, false, 2);
         jdbc.update("INSERT INTO outlets VALUES (?,?,?,?,?,?,?)", "oye-tandoors", "Oye Tandoors",
                 "Tandoor · Kebabs · Rolls", null, false, false, 3);
         log.info("[Outlets] seeded Swadmahal (live), Yum Veg Restaurant and Oye Tandoors (hidden)");
