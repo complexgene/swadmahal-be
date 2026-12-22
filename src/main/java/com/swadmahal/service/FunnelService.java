@@ -15,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -39,9 +38,18 @@ public class FunnelService {
     private final OrderRepository orderRepo;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-    public record Step(String key, String label, long count, long previous) {}
+    /**
+     * [platforms] / [previousPlatforms]: how many of [count] / [previous] came
+     * from each platform — "android", "ios", or "unknown".
+     */
+    public record Step(String key, String label, long count, long previous,
+                       Map<String, Long> platforms, Map<String, Long> previousPlatforms) {}
 
-    public record Funnel(LocalDate date, LocalDate comparedWith, List<Step> steps) {}
+    /**
+     * [visitors30d]: unique app installs per platform over the 30 days ending
+     * on [date] — the overall platform split, steadier than a single day.
+     */
+    public record Funnel(LocalDate date, LocalDate comparedWith, List<Step> steps, Map<String, Long> visitors30d) {}
 
     /**
      * Records a stage for a visitor today; repeats on the same day are ignored.
@@ -180,6 +188,8 @@ public class FunnelService {
         LocalDate compare = date.minusDays(7);
         Map<String, Long> now = counts(date);
         Map<String, Long> before = counts(compare);
+        Map<String, Map<String, Long>> platforms = platformCounts(date);
+        Map<String, Map<String, Long>> previousPlatforms = platformCounts(compare);
         List<Step> steps = new ArrayList<>();
         String[][] labels = {
                 {"APP_OPEN", "App opens"},
@@ -190,9 +200,47 @@ public class FunnelService {
                 {"DELIVERED", "Delivered orders"},
         };
         for (String[] l : labels) {
-            steps.add(new Step(l[0], l[1], now.getOrDefault(l[0], 0L), before.getOrDefault(l[0], 0L)));
+            steps.add(new Step(l[0], l[1], now.getOrDefault(l[0], 0L), before.getOrDefault(l[0], 0L),
+                    platforms.getOrDefault(l[0], Map.of()), previousPlatforms.getOrDefault(l[0], Map.of())));
         }
-        return new Funnel(date, compare, steps);
+        Map<String, Long> visitors = new java.util.LinkedHashMap<>();
+        jdbc.query("SELECT COALESCE(platform, 'unknown') p, COUNT(DISTINCT visitor_id) FROM funnel_events"
+                        + " WHERE day BETWEEN ? AND ? GROUP BY p ORDER BY 2 DESC",
+                rs -> { visitors.put(rs.getString(1), rs.getLong(2)); }, date.minusDays(29), date);
+        return new Funnel(date, compare, steps, visitors);
+    }
+
+    /**
+     * Per step, per platform, for one day. App steps carry the platform the app
+     * reported; orders don't store one, so an order counts under the platform
+     * that customer's phone was last seen using in the app (on or before that
+     * day) — "unknown" if they never logged in to the app.
+     */
+    private Map<String, Map<String, Long>> platformCounts(LocalDate day) {
+        Map<String, Map<String, Long>> out = new java.util.HashMap<>();
+        jdbc.query("SELECT stage, COALESCE(platform, 'unknown') p, COUNT(*) FROM funnel_events WHERE day = ? GROUP BY stage, p",
+                rs -> {
+                    out.computeIfAbsent(rs.getString(1), k -> new java.util.TreeMap<>()).put(rs.getString(2), rs.getLong(3));
+                }, day);
+        Map<String, String> platformOfPhone = new java.util.HashMap<>();
+        jdbc.query("SELECT phone, platform FROM funnel_events WHERE phone IS NOT NULL AND platform IS NOT NULL"
+                        + " AND day <= ? ORDER BY created_at",
+                rs -> { platformOfPhone.put(rs.getString(1), rs.getString(2)); }, day); // latest wins
+        for (Order o : onlineOrders(day)) {
+            String p = platformOfPhone.getOrDefault(o.getMobileNumber(), "unknown");
+            out.computeIfAbsent("ORDER_PLACED", k -> new java.util.TreeMap<>()).merge(p, 1L, Long::sum);
+            if (o.getOrderStatus() == OrderStatus.DELIVERED) {
+                out.computeIfAbsent("DELIVERED", k -> new java.util.TreeMap<>()).merge(p, 1L, Long::sum);
+            }
+        }
+        return out;
+    }
+
+    /** Online orders placed on [day]. order_date holds Indian wall-clock time. */
+    private List<Order> onlineOrders(LocalDate day) {
+        return orderRepo.findByDateRange(day.atStartOfDay(), day.plusDays(1).atStartOfDay().minusNanos(1)).stream()
+                .filter(o -> o.getOrderType() == OrderType.ONLINE)
+                .toList();
     }
 
     private Map<String, Long> counts(LocalDate day) {
@@ -203,13 +251,7 @@ public class FunnelService {
         }
         stages.forEach((s, n) -> m.put(s.name(), n));
 
-        // order_date is written in the server's zone (UTC); select the IST day.
-        LocalDateTime from = day.atStartOfDay(IST).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
-        LocalDateTime to = day.plusDays(1).atStartOfDay(IST).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime()
-                .minusNanos(1);
-        List<Order> online = orderRepo.findByDateRange(from, to).stream()
-                .filter(o -> o.getOrderType() == OrderType.ONLINE)
-                .toList();
+        List<Order> online = onlineOrders(day);
         m.put("ORDER_PLACED", (long) online.size());
         m.put("DELIVERED", online.stream().filter(o -> o.getOrderStatus() == OrderStatus.DELIVERED).count());
         return m;
