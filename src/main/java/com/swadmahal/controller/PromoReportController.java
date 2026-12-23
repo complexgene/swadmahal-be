@@ -38,7 +38,13 @@ public class PromoReportController {
         LocalDateTime from = LocalDateTime.now(FunnelService.IST).minusDays(days);
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT o.order_id, o.mobile_number phone, o.order_amount amount,
-                       COALESCE(o.promo_discount, 0) discount, o.promo_code code, p.source, p.rule_key,
+                       -- Orders from before promo_discount was saved: estimate from the code's terms.
+                       COALESCE(o.promo_discount, CASE
+                           WHEN p.discount_percent >= 100 THEN p.cap_rupees
+                           WHEN p.discount_percent > 0 THEN LEAST(COALESCE(NULLIF(p.cap_rupees, 0), 99999),
+                                o.order_amount * p.discount_percent / (100 - p.discount_percent))
+                           ELSE 0 END, 0) discount,
+                       o.promo_code code, p.source, p.rule_key,
                        (SELECT COUNT(*) FROM orders o2 WHERE o2.mobile_number = o.mobile_number
                           AND o2.order_date < o.order_date AND o2.order_status <> 'CANCELLED') prior,
                        (SELECT COUNT(*) FROM orders o3 WHERE o3.mobile_number = o.mobile_number
