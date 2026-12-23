@@ -257,7 +257,7 @@ public class MenuController {
      * An empty minCustomerIosVersion or customerIosUpdateUrl switches the iPhone gate off.
      */
     @PatchMapping("/config/customer-app-version")
-    public ResponseEntity<Map<String, String>> setCustomerAppVersion(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> setCustomerAppVersion(@RequestBody Map<String, String> body) {
         String version = body.get("minCustomerVersion");
         String apkUrl  = body.get("customerApkUrl");
         String iosVersion = body.get("minCustomerIosVersion");
@@ -268,6 +268,17 @@ public class MenuController {
         if (iosVersion != null && !iosVersion.isEmpty() && !iosVersion.matches("\\d+\\.\\d+\\.\\d+")) {
             return ResponseEntity.badRequest().build();
         }
+        // Never force iPhones to a version Apple hasn't published yet — they'd be
+        // stuck on an update screen with nothing to install.
+        if (iosVersion != null && !iosVersion.isEmpty()) {
+            String live = appStoreVersion();
+            if (live == null || isOlder(live, iosVersion)) {
+                return ResponseEntity.status(409).body(Map.of("error",
+                        "Version " + iosVersion + " isn't live on the App Store yet"
+                                + (live != null ? " (live: " + live + ")" : " (couldn't reach Apple)")
+                                + " — force the update once it is published."));
+            }
+        }
         MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(() -> { MenuConfig c = new MenuConfig(); return menuConfigRepo.save(c); });
         if (version != null) cfg.setMinCustomerVersion(version);
         if (apkUrl  != null) cfg.setCustomerApkUrl(apkUrl);
@@ -277,6 +288,31 @@ public class MenuController {
         log.info("[AppVersion] customer updated — version={}, apkUrl={}, ios={} ({})", cfg.getMinCustomerVersion(),
                 cfg.getCustomerApkUrl(), cfg.getMinCustomerIosVersion(), cfg.getCustomerIosUpdateUrl());
         return ResponseEntity.ok(customerVersionBody(cfg));
+    }
+
+    /** Version of the customer app live on the App Store (India), or null if Apple can't be reached. */
+    static String appStoreVersion() {
+        try {
+            var client = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build();
+            var req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+                    "https://itunes.apple.com/lookup?bundleId=com.sbzcafe.swadmahal&country=in"))
+                    .timeout(java.time.Duration.ofSeconds(8)).build();
+            String body = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+            var m = java.util.regex.Pattern.compile("\"version\"\\s*:\\s*\"([0-9.]+)\"").matcher(body);
+            return m.find() ? m.group(1) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** true if version [a] is older than [b] (major.minor.patch). */
+    public static boolean isOlder(String a, String b) {
+        String[] x = a.split("\\."), y = b.split("\\.");
+        for (int i = 0; i < 3; i++) {
+            int p = i < x.length ? Integer.parseInt(x[i]) : 0, q = i < y.length ? Integer.parseInt(y[i]) : 0;
+            if (p != q) return p < q;
+        }
+        return false;
     }
 
     private static Map<String, String> customerVersionBody(MenuConfig cfg) {

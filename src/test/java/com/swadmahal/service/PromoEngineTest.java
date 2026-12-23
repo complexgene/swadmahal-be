@@ -44,6 +44,13 @@ class PromoEngineTest {
     }
 
     @Test
+    void iosVersionCompare() {
+        org.junit.jupiter.api.Assertions.assertTrue(com.swadmahal.controller.MenuController.isOlder("1.0.44", "1.0.46"));
+        org.junit.jupiter.api.Assertions.assertFalse(com.swadmahal.controller.MenuController.isOlder("1.0.46", "1.0.46"));
+        org.junit.jupiter.api.Assertions.assertFalse(com.swadmahal.controller.MenuController.isOlder("1.1.0", "1.0.46"));
+    }
+
+    @Test
     void offerBudgetIsAShareOfGrossSalesWithAMinimum() {
         assertEquals(1500, OfferBudget.budget(10, 1500, 4000));   // slow week: the minimum
         assertEquals(2500, OfferBudget.budget(10, 1500, 25000));  // 10% of ₹25,000
