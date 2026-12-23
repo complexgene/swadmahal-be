@@ -45,6 +45,29 @@ public class PromoCode {
     @Column(name = "free_delivery", nullable = false, columnDefinition = "BIT(1) DEFAULT 0")
     private Boolean freeDelivery = false;
 
+    /**
+     * Personal code (Promobot): only this phone can use it. Null = a public
+     * code anyone can use. Personal codes never appear in public lists.
+     */
+    @Column(name = "phone", length = 15)
+    private String phone;
+
+    /** Null = never expires. */
+    @Column(name = "expires_at")
+    private LocalDateTime expiresAt;
+
+    /** How many (non-cancelled) orders may use the code; null = unlimited. Promobot codes: 1. */
+    @Column(name = "max_uses")
+    private Integer maxUses;
+
+    /** "PROMOBOT" for codes Promobot issued; null for codes staff made. */
+    @Column(name = "source", length = 16)
+    private String source;
+
+    /** Which Promobot rule issued it (CART_LEFT, LAPSED, SECOND_ORDER). */
+    @Column(name = "rule_key", length = 20)
+    private String ruleKey;
+
     /** Staff can pause a code without deleting it — kept for its redemption history. */
     @Column(nullable = false)
     private Boolean active = true;

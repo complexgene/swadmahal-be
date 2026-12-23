@@ -87,6 +87,10 @@ public class Order {
     @Column(name = "referral_discount")
     private Double referralDiscount;
 
+    /** What the promo code saved on this order: food discount or delivery waived (₹). */
+    @Column(name = "promo_discount")
+    private Double promoDiscount;
+
     /** The promo code actually applied to this order, if any — null if no code was used/valid. */
     @Column(name = "promo_code", length = 30)
     private String promoCode;

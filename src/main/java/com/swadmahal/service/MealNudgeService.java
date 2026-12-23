@@ -291,7 +291,7 @@ public class MealNudgeService {
         return out.isEmpty() ? out : Character.toUpperCase(out.charAt(0)) + out.substring(1);
     }
 
-    private Map<String, String> names(Collection<String> phones) {
+    public Map<String, String> names(Collection<String> phones) {
         Map<String, String> raw = new HashMap<>();
         jdbc.query("SELECT mobile_number, customer_name FROM orders WHERE customer_name IS NOT NULL ORDER BY order_date",
                 rs -> { raw.put(rs.getString(1), rs.getString(2)); });

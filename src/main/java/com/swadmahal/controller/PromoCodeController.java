@@ -3,6 +3,8 @@ package com.swadmahal.controller;
 import com.swadmahal.model.PromoCode;
 import com.swadmahal.repository.OrderRepository;
 import com.swadmahal.repository.PromoCodeRepository;
+import com.swadmahal.service.CustomerJwtService;
+import com.swadmahal.service.PromoEligibility;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -24,11 +26,83 @@ public class PromoCodeController {
 
     private final PromoCodeRepository promoCodeRepo;
     private final OrderRepository orderRepository;
+    private final PromoEligibility eligibility;
+    private final CustomerJwtService customerJwtService;
 
-    /** GET /v1/promo-codes — all codes, active and inactive, newest first. */
+    private String phone(String authorization) {
+        return authorization != null && authorization.startsWith("Bearer ")
+                ? customerJwtService.validateAndGetPhone(authorization.substring(7)) : null;
+    }
+
+    /**
+     * GET /v1/promo-codes — staff codes, active and inactive, newest first.
+     * Promobot's personal codes are left out (see /v1/promobot).
+     */
     @GetMapping
     public ResponseEntity<List<PromoCode>> list() {
-        return ResponseEntity.ok(promoCodeRepo.findAllByOrderByCreatedAtDesc());
+        return ResponseEntity.ok(promoCodeRepo.findAllByOrderByCreatedAtDesc().stream()
+                .filter(p -> p.getSource() == null).toList());
+    }
+
+    /**
+     * GET /v1/promo-codes/for-me — offers this customer can use (their
+     * personal Promobot codes first, then public ones, biggest first) for the
+     * banners on the outlet cards. Personal ones need the customer's login.
+     */
+    @GetMapping("/for-me")
+    public ResponseEntity<List<Map<String, Object>>> forMe(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return ResponseEntity.ok(eligibility.offersFor(phone(authorization)));
+    }
+
+    /**
+     * POST /v1/promo-codes/best {cartTotal, deliveryCharge} — the code that saves
+     * this customer the most right now, for auto-apply in the cart. Same reply
+     * as /validate (plus "personal" and "expiresAt"), or {valid:false}.
+     */
+    @PostMapping("/best")
+    public ResponseEntity<Map<String, Object>> best(@RequestBody Map<String, Object> body,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        String phone = phone(authorization);
+        if (phone == null && body.get("mobileNumber") != null) phone = body.get("mobileNumber").toString();
+        double cartTotal = body.get("cartTotal") instanceof Number n ? n.doubleValue() : 0.0;
+        double delivery = body.get("deliveryCharge") instanceof Number n ? n.doubleValue() : 0.0;
+        String authed = phone(authorization);
+        final String who = phone;
+        PromoCode best = eligibility.candidates(phone).stream()
+                .filter(p -> p.getPhone() == null || p.getPhone().equals(authed)) // personal: own login only
+                .filter(p -> eligibility.reject(p, who, cartTotal) == null)
+                .filter(p -> PromoEligibility.savings(p, cartTotal, delivery) > 0)
+                .max(java.util.Comparator.comparingDouble((PromoCode p) -> PromoEligibility.savings(p, cartTotal, delivery))
+                        .thenComparing(p -> p.getPhone() != null))
+                .orElse(null);
+        if (best == null) return ResponseEntity.ok(Map.of("valid", false));
+        Map<String, Object> out = new java.util.LinkedHashMap<>(applied(best, cartTotal));
+        out.put("personal", best.getPhone() != null);
+        out.put("expiresAt", best.getExpiresAt() == null ? null : best.getExpiresAt().toString());
+        out.put("headline", PromoEligibility.headline(best));
+        return ResponseEntity.ok(out);
+    }
+
+    /** The /validate reply for a code that applies. */
+    private static Map<String, Object> applied(PromoCode promo, double cartTotal) {
+        if (Boolean.TRUE.equals(promo.getFreeDelivery())) {
+            return Map.of(
+                    "valid", true,
+                    "code", promo.getCode(),
+                    "discountAmount", 0.0,
+                    "freeDelivery", true,
+                    "deliveryWaiverCap", promo.getCapRupees(),
+                    "message", promo.getCode() + " applied! Free delivery"
+                            + (promo.getCapRupees() > 0 ? " (up to ₹" + promo.getCapRupees() + ")" : ""));
+        }
+        double discount = PromoEligibility.savings(promo, cartTotal, 0);
+        return Map.of(
+                "valid", true,
+                "code", promo.getCode(),
+                "discountAmount", discount,
+                "freeDelivery", false,
+                "message", promo.getCode() + " applied! You saved ₹" + String.format("%.0f", discount));
     }
 
     /**
@@ -37,7 +111,11 @@ public class PromoCodeController {
      */
     @GetMapping("/active")
     public ResponseEntity<List<PromoCode>> listActive() {
-        return ResponseEntity.ok(promoCodeRepo.findAllByActiveTrueOrderByCreatedAtDesc());
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(com.swadmahal.service.FunnelService.IST);
+        return ResponseEntity.ok(promoCodeRepo.findAllByActiveTrueOrderByCreatedAtDesc().stream()
+                .filter(p -> p.getPhone() == null) // personal codes are private
+                .filter(p -> p.getExpiresAt() == null || now.isBefore(p.getExpiresAt()))
+                .toList());
     }
 
     /**
@@ -123,7 +201,8 @@ public class PromoCodeController {
      * Body: { "code": "FIRST50", "mobileNumber": "9876543210", "cartTotal": 199.0 }
      */
     @PostMapping("/validate")
-    public ResponseEntity<Map<String, Object>> validate(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<Map<String, Object>> validate(@RequestBody Map<String, Object> body,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
         String code = body.get("code") != null ? body.get("code").toString().trim() : null;
         String mobileNumber = body.get("mobileNumber") != null ? body.get("mobileNumber").toString() : null;
         double cartTotal = body.get("cartTotal") != null ? ((Number) body.get("cartTotal")).doubleValue() : 0.0;
@@ -132,41 +211,11 @@ public class PromoCodeController {
             return ResponseEntity.ok(Map.of("valid", false, "message", "Enter a promo code"));
         }
         PromoCode promo = promoCodeRepo.findByCodeIgnoreCaseAndActiveTrue(code).orElse(null);
-        if (promo == null) {
-            return ResponseEntity.ok(Map.of("valid", false, "message", "Invalid or expired promo code"));
+        if (promo != null && promo.getPhone() != null && !promo.getPhone().equals(phone(authorization))) {
+            promo = null; // someone else's personal code
         }
-        if (cartTotal < promo.getMinOrderValue()) {
-            return ResponseEntity.ok(Map.of(
-                    "valid", false,
-                    "message", "Add ₹" + String.format("%.0f", promo.getMinOrderValue() - cartTotal)
-                            + " more to use " + promo.getCode() + " (minimum ₹" + promo.getMinOrderValue() + ")"));
-        }
-        if (promo.getFirstOrderOnly()) {
-            boolean isFirstOrder = mobileNumber != null && !mobileNumber.equals("WALK-IN")
-                    && orderRepository.findByMobileNumberOrderByOrderDateDesc(mobileNumber).isEmpty();
-            if (!isFirstOrder) {
-                return ResponseEntity.ok(Map.of("valid", false, "message", promo.getCode() + " is only valid on your first order"));
-            }
-        }
-        if (Boolean.TRUE.equals(promo.getFreeDelivery())) {
-            // Delivery charge isn't known here (it depends on the address), so
-            // the app zeroes its own quote; the server waives it at checkout.
-            return ResponseEntity.ok(Map.of(
-                    "valid", true,
-                    "code", promo.getCode(),
-                    "discountAmount", 0.0,
-                    "freeDelivery", true,
-                    "deliveryWaiverCap", promo.getCapRupees(),
-                    "message", promo.getCode() + " applied! Free delivery"
-                            + (promo.getCapRupees() > 0 ? " (up to ₹" + promo.getCapRupees() + ")" : "")));
-        }
-        double uncapped = cartTotal * promo.getDiscountPercent() / 100.0;
-        double discount = Math.min(uncapped, promo.getCapRupees());
-        return ResponseEntity.ok(Map.of(
-                "valid", true,
-                "code", promo.getCode(),
-                "discountAmount", discount,
-                "freeDelivery", false,
-                "message", promo.getCode() + " applied! You saved ₹" + String.format("%.0f", discount)));
+        String why = eligibility.reject(promo, mobileNumber, cartTotal);
+        if (why != null) return ResponseEntity.ok(Map.of("valid", false, "message", why));
+        return ResponseEntity.ok(applied(promo, cartTotal));
     }
 }

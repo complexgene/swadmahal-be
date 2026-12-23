@@ -40,6 +40,7 @@ public class OrderService {
     private final MenuService menuService;
     private final MenuItemRepository menuItemRepo;
     private final PromoCodeRepository promoCodeRepo;
+    private final PromoEligibility promoEligibility;
     private final ReferralService referralService;
     private final RestTemplate restTemplate;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -200,12 +201,11 @@ public class OrderService {
         double promoSavings = 0.0;
         double deliveryWaived = 0.0;
         if (!isDineIn && request.getPromoCode() != null && !request.getPromoCode().isBlank()) {
+            // Same rules as the cart preview (expiry, uses, minimum, first order);
+            // a personal (Promobot) code also needs the owner's own login.
             PromoCode appliedPromo = promoCodeRepo.findByCodeIgnoreCaseAndActiveTrue(request.getPromoCode().trim())
-                    .filter(promo -> serverTotal >= promo.getMinOrderValue())
-                    .filter(promo -> !promo.getFirstOrderOnly()
-                            || (order.getMobileNumber() != null
-                                && !order.getMobileNumber().equals("WALK-IN")
-                                && orderRepository.findByMobileNumberOrderByOrderDateDesc(order.getMobileNumber()).isEmpty()))
+                    .filter(promo -> promoEligibility.reject(promo, order.getMobileNumber(), serverTotal) == null)
+                    .filter(promo -> promo.getPhone() == null || promo.getPhone().equals(authenticatedPhone))
                     .orElse(null);
             if (appliedPromo != null) {
                 if (Boolean.TRUE.equals(appliedPromo.getFreeDelivery())) {
@@ -220,6 +220,7 @@ public class OrderService {
                     promoSavings = Math.min(uncapped, appliedPromo.getCapRupees());
                 }
                 order.setPromoCode(appliedPromo.getCode());
+                order.setPromoDiscount(promoSavings + deliveryWaived);
             }
         }
         // Invite & earn: ₹ off a referred customer's first order, then any
