@@ -95,6 +95,10 @@ public class Order {
     @Column(name = "promo_code", length = 30)
     private String promoCode;
 
+    /** Where the applied code came from: "PROMOBOT" for a Promobot code, null for a staff-made one. */
+    @Column(name = "promo_source", length = 20)
+    private String promoSource;
+
     @Column(name = "delivery_fee")
     private Double deliveryFee;
 

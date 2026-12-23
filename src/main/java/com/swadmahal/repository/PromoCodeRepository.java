@@ -12,4 +12,5 @@ public interface PromoCodeRepository extends JpaRepository<PromoCode, Long> {
     List<PromoCode> findAllByOrderByCreatedAtDesc();
     List<PromoCode> findAllByActiveTrueOrderByCreatedAtDesc();
     Optional<PromoCode> findByCodeIgnoreCaseAndActiveTrue(String code);
+    boolean existsByCodeIgnoreCase(String code);
 }

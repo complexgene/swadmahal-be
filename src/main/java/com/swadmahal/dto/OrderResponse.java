@@ -41,6 +41,8 @@ public class OrderResponse {
     private String deliveryAddress;
     private Double savings;
     private String promoCode;
+    /** "PROMOBOT" when the code was made by Promobot (shown to staff only). */
+    private String promoSource;
     private String restaurantName;
     private String restaurantAddress;
     private String riderName;
@@ -82,6 +84,7 @@ public class OrderResponse {
         res.setDeliveryAddress(order.getDeliveryAddress());
         res.setSavings(order.getSavings());
         res.setPromoCode(order.getPromoCode());
+        res.setPromoSource(order.getPromoSource());
         res.setRestaurantName(order.getRestaurantName());
         res.setRestaurantAddress(order.getRestaurantAddress());
         res.setRiderName(order.getRiderName());

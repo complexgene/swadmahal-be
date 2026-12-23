@@ -266,10 +266,8 @@ public class PromobotService {
         PromoCode p = new PromoCode();
         String code;
         do {
-            StringBuilder b = new StringBuilder("PB");
-            for (int i = 0; i < 6; i++) b.append(CODE_CHARS.charAt(RANDOM.nextInt(CODE_CHARS.length())));
-            code = b.toString();
-        } while (promoRepo.findByCodeIgnoreCaseAndActiveTrue(code).isPresent());
+            code = codeName(r, RANDOM);
+        } while (promoRepo.existsByCodeIgnoreCase(code));
         p.setCode(code);
         p.setDiscountPercent(r.discountPercent());
         p.setCapRupees(r.capRupees());
@@ -283,6 +281,14 @@ public class PromobotService {
         p.setSource(SOURCE);
         p.setRuleKey(r.key());
         return promoRepo.save(p);
+    }
+
+    /** Says the deal, like Zomato's: PB20UPTO60-K7Q (or PB20OFF-K7Q with no cap); the suffix keeps it unique. */
+    static String codeName(Rule r, java.util.Random random) {
+        StringBuilder b = new StringBuilder("PB").append(r.discountPercent());
+        b.append(r.capRupees() > 0 ? "UPTO" + r.capRupees() : "OFF").append('-');
+        for (int i = 0; i < 3; i++) b.append(CODE_CHARS.charAt(random.nextInt(CODE_CHARS.length())));
+        return b.toString();
     }
 
     private boolean push(PromoCode code, Rule r, String name, long sendId) {

@@ -90,4 +90,13 @@ class PromobotTest {
         assertTrue(body.startsWith("20% off up to ₹60 on it"), body);
         assertTrue(body.endsWith("PBABC234"));
     }
+
+    @Test
+    void codeNameSaysTheDeal() {
+        var r = new PromobotService.Rule("CART_LEFT", "", "", true, 20, 60, 199, 3, null, "", "");
+        String c = PromobotService.codeName(r, new java.util.Random(1));
+        org.junit.jupiter.api.Assertions.assertTrue(c.matches("PB20UPTO60-[A-Z2-9]{3}"), c);
+        var noCap = new PromobotService.Rule("X", "", "", true, 15, 0, 199, 3, null, "", "");
+        org.junit.jupiter.api.Assertions.assertTrue(PromobotService.codeName(noCap, new java.util.Random(1)).startsWith("PB15OFF-"));
+    }
 }

@@ -220,6 +220,7 @@ public class OrderService {
                     promoSavings = Math.min(uncapped, appliedPromo.getCapRupees());
                 }
                 order.setPromoCode(appliedPromo.getCode());
+                order.setPromoSource(appliedPromo.getSource());
                 order.setPromoDiscount(promoSavings + deliveryWaived);
             }
         }
