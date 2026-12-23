@@ -51,6 +51,7 @@ public class PromobotService {
     private final FcmService fcm;
     private final NotificationTrackingService tracking;
     private final MealNudgeService nudges;
+    private final OfferBudget budget;
 
     public record Rule(String key, String label, String description, boolean enabled, int discountPercent,
                        int capRupees, int minOrder, int validHours, String sendAt, String title, String body) {}
@@ -89,21 +90,30 @@ public class PromobotService {
                   PRIMARY KEY (rule_key, day)
                 )""" + coll);
         jdbc.update("INSERT IGNORE INTO promobot_settings (id) VALUES (1)");
+        // Offer budget as % of gross sales (weekly_budget is now the minimum).
+        jdbc.execute("ALTER TABLE promobot_settings ADD COLUMN IF NOT EXISTS budget_pct DOUBLE NOT NULL DEFAULT "
+                + OfferBudget.DEFAULT_PCT);
+        jdbc.execute("ALTER TABLE promobot_settings ADD COLUMN IF NOT EXISTS offers_version INT NOT NULL DEFAULT 1");
+        // v2 (once): bigger Promobot offers — cap ₹60 → ₹100 where it was still the old default.
+        if (jdbc.update("UPDATE promobot_settings SET offers_version = 2 WHERE id = 1 AND offers_version < 2") > 0) {
+            int n = jdbc.update("UPDATE promobot_rules SET cap_rupees = 100 WHERE discount_percent = 20 AND cap_rupees = 60");
+            log.info("[Promobot] offers v2: {} rules raised to 20% up to ₹100", n);
+        }
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM promobot_rules", Integer.class);
         if (n != null && n > 0) return;
         // Defaults follow the best past Zomato promo: 20% off up to ₹60, minimum ₹199.
         String sql = "INSERT INTO promobot_rules VALUES (?,?,?,?,?,?,?,?,?,?,?,?)";
         jdbc.update(sql, "CART_LEFT", "Left food in the cart",
                 "Added to cart or tapped checkout but didn't order — sent about 45 minutes later",
-                true, 20, 60, 199, 3, null,
+                true, 20, 100, 199, 3, null,
                 "Your cart is waiting 🛒", "{name}, {offer} on it — auto-applied till {until}. Code {code}", 1);
         jdbc.update(sql, "LAPSED", "Haven't ordered in 14+ days",
                 "Ordered before but nothing in the last 14–60 days — sent at dinner time",
-                true, 20, 60, 199, 5, "18:00",
+                true, 20, 100, 199, 5, "18:00",
                 "Missing Swadmahal? 😋", "{offer} on dinner today, {name} — auto-applied till {until}", 2);
         jdbc.update(sql, "SECOND_ORDER", "Ordered only once",
                 "One order 3–30 days ago and none since — sent at dinner time",
-                true, 20, 60, 199, 48, "18:00",
+                true, 20, 100, 199, 48, "18:00",
                 "Round two? 🍛", "{offer} on your next order — auto-applied till {until}. Code {code}", 3);
         log.info("[Promobot] seeded 3 rules (off until switched on)");
     }
@@ -120,6 +130,10 @@ public class PromobotService {
         if (body.get("weeklyBudget") instanceof Number n) {
             if (n.intValue() < 0 || n.intValue() > 100000) throw new IllegalArgumentException("Budget: ₹0–1,00,000");
             jdbc.update("UPDATE promobot_settings SET weekly_budget = ? WHERE id = 1", n.intValue());
+        }
+        if (body.get("budgetPct") instanceof Number n) {
+            if (n.doubleValue() < 0 || n.doubleValue() > 50) throw new IllegalArgumentException("Budget: 0–50% of sales");
+            jdbc.update("UPDATE promobot_settings SET budget_pct = ? WHERE id = 1", n.doubleValue());
         }
         if (body.get("cooldownDays") instanceof Number n) {
             if (n.intValue() < 1 || n.intValue() > 60) throw new IllegalArgumentException("Gap between offers: 1–60 days");
@@ -194,9 +208,9 @@ public class PromobotService {
 
     /** Issues and sends this rule's offers to everyone who qualifies right now. Returns how many. */
     public int run(Rule r, Settings s) {
-        int spent = spentThisWeek();
-        if (spent >= s.weeklyBudget()) {
-            log.info("[Promobot] {} skipped — weekly budget used (₹{} of ₹{})", r.key(), spent, s.weeklyBudget());
+        OfferBudget.Status b = budget.status();
+        if (b.usedUp()) {
+            log.info("[Promobot] {} skipped — offer budget used (₹{} of ₹{} in 7 days)", r.key(), b.spent(), b.budget());
             return 0;
         }
         List<String> targets = new ArrayList<>(candidates(r.key()));

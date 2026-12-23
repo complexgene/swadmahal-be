@@ -44,6 +44,13 @@ class PromoEngineTest {
     }
 
     @Test
+    void offerBudgetIsAShareOfGrossSalesWithAMinimum() {
+        assertEquals(1500, OfferBudget.budget(10, 1500, 4000));   // slow week: the minimum
+        assertEquals(2500, OfferBudget.budget(10, 1500, 25000));  // 10% of ₹25,000
+        assertEquals(0, OfferBudget.budget(0, 0, 25000));          // 0% and no minimum: no limit
+    }
+
+    @Test
     void dineInFloorAllowance() {
         Map<String, Double> room = Map.of("swadmahal", 24.0, "oye-tandoors", -25.0);
         // ₹300 of Swadmahal: 72 room − 17.5 delivery gap

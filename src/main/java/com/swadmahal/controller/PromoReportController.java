@@ -2,15 +2,14 @@ package com.swadmahal.controller;
 
 import com.swadmahal.service.DineInFloor;
 import com.swadmahal.service.FunnelService;
+import com.swadmahal.service.OfferBudget;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.DayOfWeek;
 import java.time.LocalDateTime;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -29,6 +28,7 @@ public class PromoReportController {
 
     private final JdbcTemplate jdbc;
     private final DineInFloor floor;
+    private final OfferBudget offerBudget;
 
     static final String[] KINDS = {"AI offer", "Welcome offer", "Promobot", "Promo code", "No promo"};
 
@@ -109,21 +109,11 @@ public class PromoReportController {
     }
 
     private Map<String, Object> budget() {
-        Map<String, Object> b = new LinkedHashMap<>();
         try {
-            Integer weekly = jdbc.queryForObject("SELECT weekly_budget FROM promobot_settings WHERE id = 1", Integer.class);
-            LocalDateTime monday = LocalDateTime.now(FunnelService.IST).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                    .toLocalDate().atStartOfDay();
-            Double spent = jdbc.queryForObject("""
-                    SELECT COALESCE(SUM(o.promo_discount), 0) FROM orders o JOIN promo_codes p ON p.code = o.promo_code
-                    WHERE p.source = 'PROMOBOT' AND o.order_status <> 'CANCELLED' AND o.order_date >= ?""", Double.class, monday);
-            b.put("weekly", weekly == null ? 0 : weekly);
-            b.put("spentThisWeek", spent == null ? 0 : Math.round(spent));
+            return offerBudget.status().toMap();
         } catch (Exception e) {
-            b.put("weekly", 0);
-            b.put("spentThisWeek", 0);
+            return new LinkedHashMap<>(Map.of("weeklyBudget", 0, "spentThisWeek", 0));
         }
-        return b;
     }
 
     private static List<String> notes(Acc promo, Acc none, Map<String, Acc> byKind) {

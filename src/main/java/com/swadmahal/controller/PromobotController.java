@@ -1,5 +1,6 @@
 package com.swadmahal.controller;
 
+import com.swadmahal.service.OfferBudget;
 import com.swadmahal.service.PromobotService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +14,7 @@ import java.util.Map;
  * Promobot settings and results for the partner app.
  *
  * GET   /v1/promobot                    settings, rules with 30-day results, latest offers
- * PATCH /v1/promobot                    {enabled?, weeklyBudget?, cooldownDays?}
+ * PATCH /v1/promobot                    {enabled?, budgetPct?, weeklyBudget? (minimum ₹ per 7 days), cooldownDays?}
  * PATCH /v1/promobot/rules/{key}        {enabled?, discountPercent?, capRupees?, minOrder?, validHours?, sendAt?, title?, body?}
  * POST  /v1/promobot/rules/{key}/test   {phone} — send this offer to one number now
  * POST  /v1/promobot/rules/{key}/run    run the rule now (if Promobot is on)
@@ -24,6 +25,7 @@ import java.util.Map;
 public class PromobotController {
 
     private final PromobotService promobot;
+    private final OfferBudget budget;
 
     @GetMapping
     public Map<String, Object> get() {
@@ -31,9 +33,9 @@ public class PromobotController {
         Map<String, Map<String, Number>> stats = promobot.stats(30);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("enabled", s.enabled());
-        out.put("weeklyBudget", s.weeklyBudget());
         out.put("cooldownDays", s.cooldownDays());
-        out.put("spentThisWeek", promobot.spentThisWeek());
+        // weeklyBudget = this week's budget (% of gross sales, at least the minimum); spentThisWeek = all offers, last 7 days.
+        out.putAll(budget.status().toMap());
         out.put("rules", promobot.rules().stream().map(r -> {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("key", r.key());
