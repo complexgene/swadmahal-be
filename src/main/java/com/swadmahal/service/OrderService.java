@@ -203,8 +203,13 @@ public class OrderService {
         if (!isDineIn && request.getPromoCode() != null && !request.getPromoCode().isBlank()) {
             // Same rules as the cart preview (expiry, uses, minimum, first order);
             // a personal (Promobot) code also needs the owner's own login.
+            // ₹ per outlet, for codes that count only one outlet's items (AI offers).
+            Map<String, Double> outletTotals = new java.util.HashMap<>();
+            for (OrderItem it : items) {
+                outletTotals.merge(it.getOutletId() == null ? "swadmahal" : it.getOutletId(), it.getTotalPrice(), Double::sum);
+            }
             PromoCode appliedPromo = promoCodeRepo.findByCodeIgnoreCaseAndActiveTrue(request.getPromoCode().trim())
-                    .filter(promo -> promoEligibility.reject(promo, order.getMobileNumber(), serverTotal) == null)
+                    .filter(promo -> promoEligibility.reject(promo, order.getMobileNumber(), serverTotal, outletTotals) == null)
                     .filter(promo -> promo.getPhone() == null || promo.getPhone().equals(authenticatedPhone))
                     .orElse(null);
             if (appliedPromo != null) {
@@ -216,7 +221,8 @@ public class OrderService {
                     order.setDeliveryCharge(charge - deliveryWaived);
                     if (deliveryWaived > 0) order.setDeliveryChargeWaived(deliveryWaived);
                 } else {
-                    double uncapped = serverTotal * appliedPromo.getDiscountPercent() / 100.0;
+                    double base = PromoEligibility.scoped(appliedPromo, serverTotal, outletTotals);
+                    double uncapped = base * appliedPromo.getDiscountPercent() / 100.0;
                     promoSavings = Math.min(uncapped, appliedPromo.getCapRupees());
                 }
                 order.setPromoCode(appliedPromo.getCode());

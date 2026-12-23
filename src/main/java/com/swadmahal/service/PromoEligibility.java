@@ -28,6 +28,42 @@ public class PromoEligibility {
     private final OrderRepository orderRepo;
     private final JdbcTemplate jdbc;
 
+    /**
+     * The part of the cart a code counts: the whole cart, or for an
+     * outlet-only code just that outlet's items ([outletTotals] = outlet id →
+     * ₹; an old app that doesn't send it can't use outlet-only codes).
+     */
+    public static double scoped(PromoCode p, double total, Map<String, Double> outletTotals) {
+        if (p.getOutletId() == null) return total;
+        if (outletTotals == null) return 0.0;
+        return outletTotals.getOrDefault(p.getOutletId(), 0.0);
+    }
+
+    /** As {@link #reject(PromoCode, String, double)}, for a cart split by outlet. */
+    public String reject(PromoCode p, String phone, double total, Map<String, Double> outletTotals) {
+        if (p == null || p.getOutletId() == null) return reject(p, phone, total);
+        double part = scoped(p, total, outletTotals);
+        String why = reject(p, phone, part);
+        if (why != null && part < p.getMinOrderValue() && why.startsWith("Add ₹")) {
+            return "Add ₹" + String.format("%.0f", Math.ceil(p.getMinOrderValue() - part)) + " more from "
+                    + outletName(p.getOutletId()) + " to use " + p.getCode();
+        }
+        return why;
+    }
+
+    public static double savings(PromoCode p, double total, double deliveryCharge, Map<String, Double> outletTotals) {
+        return savings(p, scoped(p, total, outletTotals), deliveryCharge);
+    }
+
+    private String outletName(String id) {
+        try {
+            String n = jdbc.queryForObject("SELECT name FROM outlets WHERE id = ?", String.class, id);
+            return n == null ? "that restaurant" : n;
+        } catch (Exception e) {
+            return "that restaurant";
+        }
+    }
+
     /** Why [p] can't be used by [phone] on a cart of [subtotal] — or null when it can. */
     public String reject(PromoCode p, String phone, double subtotal) {
         if (p == null || !Boolean.TRUE.equals(p.getActive())) return "Invalid or expired promo code";
@@ -74,10 +110,14 @@ public class PromoEligibility {
 
     /** The code that saves this customer the most on this cart, or null. */
     public PromoCode best(String phone, double subtotal, double deliveryCharge) {
+        return best(phone, subtotal, deliveryCharge, null);
+    }
+
+    public PromoCode best(String phone, double total, double deliveryCharge, Map<String, Double> outletTotals) {
         return candidates(phone).stream()
-                .filter(p -> reject(p, phone, subtotal) == null)
-                .filter(p -> savings(p, subtotal, deliveryCharge) > 0)
-                .max(Comparator.comparingDouble((PromoCode p) -> savings(p, subtotal, deliveryCharge))
+                .filter(p -> reject(p, phone, total, outletTotals) == null)
+                .filter(p -> savings(p, total, deliveryCharge, outletTotals) > 0)
+                .max(Comparator.comparingDouble((PromoCode p) -> savings(p, total, deliveryCharge, outletTotals))
                         .thenComparing(p -> p.getPhone() != null)) // a tie goes to the personal offer
                 .orElse(null);
     }
@@ -114,6 +154,7 @@ public class PromoEligibility {
             m.put("freeDelivery", Boolean.TRUE.equals(p.getFreeDelivery()));
             m.put("firstOrderOnly", Boolean.TRUE.equals(p.getFirstOrderOnly()));
             m.put("personal", p.getPhone() != null);
+            m.put("outletId", p.getOutletId());
             m.put("expiresAt", p.getExpiresAt() == null ? null : p.getExpiresAt().toString());
             out.add(m);
         }

@@ -67,21 +67,34 @@ public class PromoCodeController {
         if (phone == null && body.get("mobileNumber") != null) phone = body.get("mobileNumber").toString();
         double cartTotal = body.get("cartTotal") instanceof Number n ? n.doubleValue() : 0.0;
         double delivery = body.get("deliveryCharge") instanceof Number n ? n.doubleValue() : 0.0;
+        Map<String, Double> outletTotals = outletTotals(body);
         String authed = phone(authorization);
         final String who = phone;
         PromoCode best = eligibility.candidates(phone).stream()
                 .filter(p -> p.getPhone() == null || p.getPhone().equals(authed)) // personal: own login only
-                .filter(p -> eligibility.reject(p, who, cartTotal) == null)
-                .filter(p -> PromoEligibility.savings(p, cartTotal, delivery) > 0)
-                .max(java.util.Comparator.comparingDouble((PromoCode p) -> PromoEligibility.savings(p, cartTotal, delivery))
+                .filter(p -> eligibility.reject(p, who, cartTotal, outletTotals) == null)
+                .filter(p -> PromoEligibility.savings(p, cartTotal, delivery, outletTotals) > 0)
+                .max(java.util.Comparator.comparingDouble((PromoCode p) -> PromoEligibility.savings(p, cartTotal, delivery, outletTotals))
                         .thenComparing(p -> p.getPhone() != null))
                 .orElse(null);
         if (best == null) return ResponseEntity.ok(Map.of("valid", false));
-        Map<String, Object> out = new java.util.LinkedHashMap<>(applied(best, cartTotal));
+        Map<String, Object> out = new java.util.LinkedHashMap<>(applied(best, PromoEligibility.scoped(best, cartTotal, outletTotals)));
         out.put("personal", best.getPhone() != null);
         out.put("expiresAt", best.getExpiresAt() == null ? null : best.getExpiresAt().toString());
         out.put("headline", PromoEligibility.headline(best));
+        out.put("outletId", best.getOutletId());
         return ResponseEntity.ok(out);
+    }
+
+    /** {"outletTotals": {"oye-tandoors": 240, ...}} → map, or null when the app doesn't send it. */
+    @SuppressWarnings("unchecked")
+    static Map<String, Double> outletTotals(Map<String, Object> body) {
+        if (!(body.get("outletTotals") instanceof Map<?, ?> m)) return null;
+        Map<String, Double> out = new java.util.HashMap<>();
+        ((Map<Object, Object>) m).forEach((k, v) -> {
+            if (k != null && v instanceof Number n) out.put(k.toString(), n.doubleValue());
+        });
+        return out;
     }
 
     /** The /validate reply for a code that applies. */
@@ -214,8 +227,9 @@ public class PromoCodeController {
         if (promo != null && promo.getPhone() != null && !promo.getPhone().equals(phone(authorization))) {
             promo = null; // someone else's personal code
         }
-        String why = eligibility.reject(promo, mobileNumber, cartTotal);
+        Map<String, Double> outletTotals = outletTotals(body);
+        String why = eligibility.reject(promo, mobileNumber, cartTotal, outletTotals);
         if (why != null) return ResponseEntity.ok(Map.of("valid", false, "message", why));
-        return ResponseEntity.ok(applied(promo, cartTotal));
+        return ResponseEntity.ok(applied(promo, PromoEligibility.scoped(promo, cartTotal, outletTotals)));
     }
 }

@@ -257,7 +257,7 @@ public class PromobotService {
     private Set<String> excluded(int cooldownDays) {
         Set<String> out = new HashSet<>(jdbc.queryForList(
                 "SELECT DISTINCT mobile_number FROM orders WHERE DATE(order_date) = CURDATE()", String.class));
-        out.addAll(jdbc.queryForList("SELECT DISTINCT phone FROM promo_codes WHERE source = ? AND created_at >= ?",
+        out.addAll(jdbc.queryForList("SELECT DISTINCT phone FROM promo_codes WHERE source = ? AND created_at >= ? AND (rule_key IS NULL OR rule_key NOT LIKE 'ENGINE:%')",
                 String.class, SOURCE, Timestamp.valueOf(LocalDateTime.now(IST).minusDays(cooldownDays))));
         return out;
     }

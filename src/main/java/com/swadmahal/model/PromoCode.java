@@ -68,6 +68,13 @@ public class PromoCode {
     @Column(name = "rule_key", length = 20)
     private String ruleKey;
 
+    /**
+     * Outlet-only code (AI offers): the discount and the minimum count only
+     * that outlet's items in the cart. Null = the whole cart.
+     */
+    @Column(name = "outlet_id", length = 32)
+    private String outletId;
+
     /** Staff can pause a code without deleting it — kept for its redemption history. */
     @Column(nullable = false)
     private Boolean active = true;
