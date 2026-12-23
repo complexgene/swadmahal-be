@@ -23,7 +23,7 @@ import java.util.Map;
 public class OfferBudget {
 
     public static final int WINDOW_DAYS = 7;
-    public static final double DEFAULT_PCT = 10.0;
+    public static final double DEFAULT_PCT = 20.0;
 
     private final JdbcTemplate jdbc;
 
