@@ -90,12 +90,13 @@ public class PromoEngineService {
         return promoRepo.save(p);
     }
 
-    /** OYE20UPTO60-K7Q, SWDFREEDEL-K7Q: outlet, then the deal; suffix keeps it unique. */
+    /** OYE20UPTO60-K7Q, YUM50OFF-K7Q, SWDFREEDEL-K7Q: outlet, then the deal; suffix keeps it unique. */
     static String codeName(String outletId, boolean freeDelivery, int percent, int cap, Random random) {
         String prefix = outletId.replaceAll("[^A-Za-z]", "").toUpperCase();
         prefix = "SWADMAHAL".equals(prefix) ? "SWD" : prefix.substring(0, Math.min(3, prefix.length()));
         StringBuilder b = new StringBuilder(prefix);
-        b.append(freeDelivery ? "FREEDEL" : percent + (cap > 0 ? "UPTO" + cap : "OFF")).append('-');
+        // A flat offer (₹cap off, stored as 100% up to ₹cap) reads OYE50OFF.
+        b.append(freeDelivery ? "FREEDEL" : percent >= 100 ? cap + "OFF" : percent + (cap > 0 ? "UPTO" + cap : "OFF")).append('-');
         for (int i = 0; i < 3; i++) b.append(CODE_CHARS.charAt(random.nextInt(CODE_CHARS.length())));
         return b.toString();
     }

@@ -122,11 +122,13 @@ public class PromoEligibility {
                 .orElse(null);
     }
 
-    /** "20% OFF up to ₹60" / "FREE DELIVERY". */
+    /** "20% OFF up to ₹60" / "₹50 OFF" / "FREE DELIVERY". */
     public static String headline(PromoCode p) {
         if (Boolean.TRUE.equals(p.getFreeDelivery())) {
             return p.getCapRupees() > 0 ? "FREE DELIVERY up to ₹" + p.getCapRupees() : "FREE DELIVERY";
         }
+        // Flat offer: 100% up to ₹cap with a minimum above cap = "₹cap OFF".
+        if (p.getDiscountPercent() != null && p.getDiscountPercent() >= 100) return "₹" + p.getCapRupees() + " OFF";
         return p.getDiscountPercent() + "% OFF up to ₹" + p.getCapRupees();
     }
 
