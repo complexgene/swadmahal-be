@@ -73,12 +73,13 @@ public class PromoCodeController {
         PromoCode best = eligibility.candidates(phone).stream()
                 .filter(p -> p.getPhone() == null || p.getPhone().equals(authed)) // personal: own login only
                 .filter(p -> eligibility.reject(p, who, cartTotal, outletTotals) == null)
-                .filter(p -> PromoEligibility.savings(p, cartTotal, delivery, outletTotals) > 0)
-                .max(java.util.Comparator.comparingDouble((PromoCode p) -> PromoEligibility.savings(p, cartTotal, delivery, outletTotals))
+                .filter(p -> eligibility.flooredSavings(p, cartTotal, delivery, outletTotals) > 0)
+                .max(java.util.Comparator.comparingDouble((PromoCode p) -> eligibility.flooredSavings(p, cartTotal, delivery, outletTotals))
                         .thenComparing(p -> p.getPhone() != null))
                 .orElse(null);
         if (best == null) return ResponseEntity.ok(Map.of("valid", false));
-        Map<String, Object> out = new java.util.LinkedHashMap<>(applied(best, PromoEligibility.scoped(best, cartTotal, outletTotals)));
+        Map<String, Object> out = new java.util.LinkedHashMap<>(applied(best, PromoEligibility.scoped(best, cartTotal, outletTotals),
+                eligibility.allowance(cartTotal, outletTotals)));
         out.put("personal", best.getPhone() != null);
         out.put("expiresAt", best.getExpiresAt() == null ? null : best.getExpiresAt().toString());
         out.put("headline", PromoEligibility.headline(best));
@@ -98,18 +99,23 @@ public class PromoCodeController {
     }
 
     /** The /validate reply for a code that applies. */
-    private static Map<String, Object> applied(PromoCode promo, double cartTotal) {
+    /** [allowance] = ₹ the dine-in floor lets this cart give (see DineInFloor). */
+    static Map<String, Object> applied(PromoCode promo, double cartTotal, double allowance) {
         if (Boolean.TRUE.equals(promo.getFreeDelivery())) {
+            if (allowance <= 0) return Map.of("valid", false, "message", promo.getCode() + PromoEligibility.FLOOR_MESSAGE);
+            int cap = promo.getCapRupees();
+            if (Double.isFinite(allowance) && (cap <= 0 || allowance < cap)) cap = Math.max(1, (int) Math.floor(allowance));
             return Map.of(
                     "valid", true,
                     "code", promo.getCode(),
                     "discountAmount", 0.0,
                     "freeDelivery", true,
-                    "deliveryWaiverCap", promo.getCapRupees(),
+                    "deliveryWaiverCap", cap,
                     "message", promo.getCode() + " applied! Free delivery"
-                            + (promo.getCapRupees() > 0 ? " (up to ₹" + promo.getCapRupees() + ")" : ""));
+                            + (cap > 0 ? " (up to ₹" + cap + ")" : ""));
         }
-        double discount = PromoEligibility.savings(promo, cartTotal, 0);
+        double discount = Math.min(PromoEligibility.savings(promo, cartTotal, 0), Math.max(0, Math.floor(allowance)));
+        if (discount <= 0) return Map.of("valid", false, "message", promo.getCode() + PromoEligibility.FLOOR_MESSAGE);
         return Map.of(
                 "valid", true,
                 "code", promo.getCode(),
@@ -230,6 +236,7 @@ public class PromoCodeController {
         Map<String, Double> outletTotals = outletTotals(body);
         String why = eligibility.reject(promo, mobileNumber, cartTotal, outletTotals);
         if (why != null) return ResponseEntity.ok(Map.of("valid", false, "message", why));
-        return ResponseEntity.ok(applied(promo, PromoEligibility.scoped(promo, cartTotal, outletTotals)));
+        return ResponseEntity.ok(applied(promo, PromoEligibility.scoped(promo, cartTotal, outletTotals),
+                eligibility.allowance(cartTotal, outletTotals)));
     }
 }

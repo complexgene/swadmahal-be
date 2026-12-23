@@ -27,7 +27,8 @@ public class PromoEngineController {
     private final CustomerJwtService customerJwtService;
 
     @GetMapping("/promo-codes/outlet-offers")
-    public Map<String, Object> outletOffers(@RequestHeader(value = "Authorization", required = false) String authorization) {
+    public Map<String, Object> outletOffers(@RequestHeader(value = "Authorization", required = false) String authorization,
+                                            @RequestParam(value = "platform", required = false) String platform) {
         String phone = null;
         if (authorization != null && authorization.startsWith("Bearer ")) {
             try {
@@ -36,7 +37,7 @@ public class PromoEngineController {
                 // expired login: show public offers
             }
         }
-        return Map.of("offers", engine.outletOffers(phone));
+        return Map.of("offers", engine.outletOffers(phone, platform));
     }
 
     @RequestMapping(value = "/promo-engine/**", method = {RequestMethod.GET, RequestMethod.PATCH})

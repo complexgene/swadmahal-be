@@ -35,8 +35,23 @@ public class PromoEngineService {
 
     /** outletId → offer (same shape as /promo-codes/for-me rows, plus "ai"). */
     public Map<String, Map<String, Object>> outletOffers(String phone) {
+        return outletOffers(phone, null);
+    }
+
+    public Map<String, Map<String, Object>> outletOffers(String phone, String platform) {
         List<String> ids = outlets.active().stream().map(OutletBrandService.Outlet::id).toList();
         Map<String, Map<String, Object>> out = new LinkedHashMap<>();
+        if (phone == null) {
+            // Not signed in: each outlet's first-order welcome offer.
+            for (PromoCode w : welcomeCodes(platform)) {
+                Map<String, Object> row = row(w);
+                row.put("personal", false);
+                row.put("firstOrderOnly", true);
+                row.put("expiresAt", null);
+                row.put("welcome", true);
+                out.put(w.getOutletId(), row);
+            }
+        }
         if (phone != null) {
             Map<String, Object> decided = brain.decide(phone, ids);
             if (decided != null && decided.get("offers") instanceof List<?> list) {
@@ -55,10 +70,79 @@ public class PromoEngineService {
             if (out.containsKey(id)) continue;
             fallback.stream()
                     .filter(f -> f.get("outletId") == null || id.equals(f.get("outletId")))
+                    .filter(f -> fitsFloor(id, f))
                     .findFirst()
                     .ifPresent(f -> out.put(id, f));
         }
         return out;
+    }
+
+    private volatile Map<String, Object[]> welcomeCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The engine's welcome (first-order) codes, one per outlet that can carry
+     *  an offer; refreshed from the brain at most every 10 minutes. */
+    List<PromoCode> welcomeCodes(String platform) {
+        String tag = "ios".equalsIgnoreCase(platform) ? "ios" : "all";
+        Object[] hit = welcomeCache.get(tag);
+        if (hit != null && System.currentTimeMillis() - (long) hit[0] < 10 * 60_000L) {
+            @SuppressWarnings("unchecked") List<PromoCode> codes = (List<PromoCode>) hit[1];
+            return codes;
+        }
+        List<PromoCode> codes = new ArrayList<>();
+        Map<String, Object> w = brain.welcome(platform);
+        if (w != null && w.get("offers") instanceof List<?> list) {
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> m) {
+                    PromoCode c = syncWelcome(tag, m);
+                    if (c != null) codes.add(c);
+                }
+            }
+        }
+        welcomeCache.put(tag, new Object[]{System.currentTimeMillis(), codes});
+        return codes;
+    }
+
+    /** Create/update/switch off the public welcome code for one outlet. */
+    synchronized PromoCode syncWelcome(String tag, Map<?, ?> m) {
+        String outletId = String.valueOf(m.get("outletId"));
+        // rule_key is VARCHAR(20): "W:<outlet>:<a|i>"
+        String ruleKey = "W:" + outletId.substring(0, Math.min(15, outletId.length())) + ":" + tag.charAt(0);
+        PromoCode p = promoRepo.findFirstByRuleKey(ruleKey).orElse(null);
+        if ("NONE".equals(m.get("kind"))) {
+            if (p != null && Boolean.TRUE.equals(p.getActive())) {
+                p.setActive(false);
+                promoRepo.save(p);
+            }
+            return null;
+        }
+        boolean fd = "FREE_DELIVERY".equals(m.get("kind"));
+        int percent = num(m.get("percent")), cap = num(m.get("cap")), min = num(m.get("minOrder"));
+        if (p == null) {
+            p = new PromoCode();
+            String prefix = outletId.replaceAll("[^A-Za-z]", "").toUpperCase();
+            prefix = "SWADMAHAL".equals(prefix) ? "SWD" : prefix.substring(0, Math.min(3, prefix.length()));
+            String code = prefix + "WELCOME" + (fd ? "FD" : percent >= 100 ? String.valueOf(cap) : percent + "P")
+                    + ("ios".equals(tag) ? "I" : "");
+            while (promoRepo.existsByCodeIgnoreCase(code)) code = code + CODE_CHARS.charAt(RANDOM.nextInt(CODE_CHARS.length()));
+            p.setCode(code);
+            p.setRuleKey(ruleKey);
+            p.setSource(PromobotService.SOURCE);
+            p.setOutletId(outletId);
+            p.setFirstOrderOnly(true);
+        }
+        p.setDiscountPercent(fd ? 0 : percent);
+        p.setCapRupees(fd ? 0 : cap);
+        p.setMinOrderValue(min);
+        p.setFreeDelivery(fd);
+        p.setActive(true);
+        return promoRepo.save(p);
+    }
+
+    /** Only advertise a code on an outlet's card if the dine-in floor lets it
+     *  give something on a minimum-size order from that outlet. */
+    private boolean fitsFloor(String outletId, Map<String, Object> offer) {
+        double min = Math.max(offer.get("minOrderValue") instanceof Number n ? n.doubleValue() : 0, 199);
+        return eligibility.allowance(min, Map.of(outletId, min)) > 0;
     }
 
     /** The personal code for one AI decision — made once, then reused all day. */

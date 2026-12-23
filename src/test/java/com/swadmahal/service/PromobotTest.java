@@ -41,7 +41,9 @@ class PromobotTest {
         when(jdbc.queryForObject(contains("promo_code = ?"), eq(Integer.class), anyString())).thenReturn(uses);
         PromoCodeRepository repo = mock(PromoCodeRepository.class);
         when(repo.findAllByActiveTrueOrderByCreatedAtDesc()).thenReturn(List.of(all));
-        return new PromoEligibility(repo, mock(OrderRepository.class), jdbc);
+        DineInFloor floor = mock(DineInFloor.class);
+        when(floor.allowance(anyDouble(), any())).thenReturn(Double.POSITIVE_INFINITY);
+        return new PromoEligibility(repo, mock(OrderRepository.class), jdbc, floor);
     }
 
     @Test

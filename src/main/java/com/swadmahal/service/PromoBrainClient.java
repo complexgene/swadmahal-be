@@ -48,6 +48,18 @@ public class PromoBrainClient {
         }
     }
 
+    /** First-order offer per outlet for people not signed in, or null. */
+    public Map<String, Object> welcome(String platform) {
+        try {
+            String q = "ios".equalsIgnoreCase(platform) ? "?platform=ios" : "";
+            Reply r = call("GET", "/welcome" + q, null, Duration.ofMillis(1500));
+            return r.status() == 200 ? json.readValue(r.body(), new TypeReference<>() {}) : null;
+        } catch (Exception e) {
+            log.warn("[PromoBrain] welcome failed: {}", e.toString());
+            return null;
+        }
+    }
+
     public Reply call(String method, String path, String body, Duration timeout) throws Exception {
         HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base + path)).timeout(timeout)
                 .header("Content-Type", "application/json");

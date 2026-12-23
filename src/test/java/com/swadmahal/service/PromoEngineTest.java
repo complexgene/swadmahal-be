@@ -42,4 +42,15 @@ class PromoEngineTest {
         p.setOutletId(null);
         assertEquals(550.0, PromoEligibility.scoped(p, 550, cart));
     }
+
+    @Test
+    void dineInFloorAllowance() {
+        Map<String, Double> room = Map.of("swadmahal", 24.0, "oye-tandoors", -25.0);
+        // ₹300 of Swadmahal: 72 room − 17.5 delivery gap
+        assertEquals(54.5, DineInFloor.allowance(room, 17.5, 300, Map.of("swadmahal", 300.0)), 0.01);
+        // Oye only: already below dine-in → nothing
+        assertTrue(DineInFloor.allowance(room, 17.5, 300, Map.of("oye-tandoors", 300.0)) < 0);
+        // old app (no split) counts as the main outlet
+        assertEquals(54.5, DineInFloor.allowance(room, 17.5, 300, null), 0.01);
+    }
 }

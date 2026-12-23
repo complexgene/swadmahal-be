@@ -212,18 +212,23 @@ public class OrderService {
                     .filter(promo -> promoEligibility.reject(promo, order.getMobileNumber(), serverTotal, outletTotals) == null)
                     .filter(promo -> promo.getPhone() == null || promo.getPhone().equals(authenticatedPhone))
                     .orElse(null);
+            // Dine-in floor: the code may give at most what keeps this order at
+            // or above the dine-in price of its items after delivery costs.
+            double allowance = appliedPromo == null ? 0 : Math.max(0, promoEligibility.allowance(serverTotal, outletTotals));
+            if (appliedPromo != null && allowance <= 0) appliedPromo = null;
             if (appliedPromo != null) {
                 if (Boolean.TRUE.equals(appliedPromo.getFreeDelivery())) {
                     // Waive the customer's delivery charge (capped when capRupees > 0).
                     // The rider's deliveryFee payout is separate and unchanged.
                     double charge = order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0;
                     deliveryWaived = appliedPromo.getCapRupees() > 0 ? Math.min(charge, appliedPromo.getCapRupees()) : charge;
+                    deliveryWaived = Math.min(deliveryWaived, Math.floor(allowance));
                     order.setDeliveryCharge(charge - deliveryWaived);
                     if (deliveryWaived > 0) order.setDeliveryChargeWaived(deliveryWaived);
                 } else {
                     double base = PromoEligibility.scoped(appliedPromo, serverTotal, outletTotals);
                     double uncapped = base * appliedPromo.getDiscountPercent() / 100.0;
-                    promoSavings = Math.min(uncapped, appliedPromo.getCapRupees());
+                    promoSavings = Math.min(Math.min(uncapped, appliedPromo.getCapRupees()), Math.floor(allowance));
                 }
                 order.setPromoCode(appliedPromo.getCode());
                 order.setPromoSource(appliedPromo.getSource());

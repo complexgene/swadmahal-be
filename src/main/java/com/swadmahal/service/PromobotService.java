@@ -337,17 +337,21 @@ public class PromobotService {
     }
 
     /** Per rule, last [days] days: offers sent, used, discount given, food sales they brought. */
+    /** AI-offer (ENGINE:…) and welcome (W:…) codes share Promobot's source but aren't Promobot rules. */
+    static final String NOT_ENGINE = "AND (rule_key IS NULL OR (rule_key NOT LIKE 'ENGINE:%' AND rule_key NOT LIKE 'W:%'))";
+
     public Map<String, Map<String, Number>> stats(int days) {
         Map<String, Map<String, Number>> out = new LinkedHashMap<>();
         Timestamp from = Timestamp.valueOf(LocalDateTime.now(IST).minusDays(days));
         for (Rule r : rules()) out.put(r.key(), new LinkedHashMap<>(Map.of("sent", 0, "used", 0, "discount", 0, "sales", 0)));
-        jdbc.query("SELECT rule_key, COUNT(*) FROM promo_codes WHERE source = ? AND created_at >= ? GROUP BY rule_key",
+        jdbc.query("SELECT rule_key, COUNT(*) FROM promo_codes WHERE source = ? AND created_at >= ? " + NOT_ENGINE + " GROUP BY rule_key",
                 rs -> { out.computeIfAbsent(rs.getString(1), k -> new LinkedHashMap<>()).put("sent", rs.getInt(2)); },
                 SOURCE, from);
         jdbc.query("""
                 SELECT p.rule_key, COUNT(*), COALESCE(SUM(o.promo_discount), 0), COALESCE(SUM(o.order_amount), 0)
                 FROM orders o JOIN promo_codes p ON p.code = o.promo_code
-                WHERE p.source = ? AND p.created_at >= ? AND o.order_status <> 'CANCELLED' GROUP BY p.rule_key""", rs -> {
+                WHERE p.source = ? AND p.created_at >= ? AND o.order_status <> 'CANCELLED'
+                  AND p.rule_key NOT LIKE 'ENGINE:%' AND p.rule_key NOT LIKE 'W:%' GROUP BY p.rule_key""", rs -> {
             Map<String, Number> m = out.computeIfAbsent(rs.getString(1), k -> new LinkedHashMap<>());
             m.put("used", rs.getInt(2));
             m.put("discount", Math.round(rs.getDouble(3)));

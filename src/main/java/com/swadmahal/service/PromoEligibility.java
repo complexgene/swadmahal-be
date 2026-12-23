@@ -27,6 +27,21 @@ public class PromoEligibility {
     private final PromoCodeRepository promoRepo;
     private final OrderRepository orderRepo;
     private final JdbcTemplate jdbc;
+    private final DineInFloor floor;
+
+    /** ₹ the code saves on this cart after the dine-in floor (0 = can't be used here). */
+    public double flooredSavings(PromoCode p, double total, double deliveryCharge, Map<String, Double> outletTotals) {
+        double raw = savings(p, total, deliveryCharge, outletTotals);
+        return Math.max(0, Math.min(raw, allowance(total, outletTotals)));
+    }
+
+    /** ₹ of discount this cart can carry under the dine-in floor (+∞ when the floor is off). */
+    public double allowance(double total, Map<String, Double> outletTotals) {
+        return floor.allowance(total, outletTotals);
+    }
+
+    public static final String FLOOR_MESSAGE =
+            " can't be used on this order — these items are already at our lowest online price";
 
     /**
      * The part of the cart a code counts: the whole cart, or for an
@@ -116,8 +131,8 @@ public class PromoEligibility {
     public PromoCode best(String phone, double total, double deliveryCharge, Map<String, Double> outletTotals) {
         return candidates(phone).stream()
                 .filter(p -> reject(p, phone, total, outletTotals) == null)
-                .filter(p -> savings(p, total, deliveryCharge, outletTotals) > 0)
-                .max(Comparator.comparingDouble((PromoCode p) -> savings(p, total, deliveryCharge, outletTotals))
+                .filter(p -> flooredSavings(p, total, deliveryCharge, outletTotals) > 0)
+                .max(Comparator.comparingDouble((PromoCode p) -> flooredSavings(p, total, deliveryCharge, outletTotals))
                         .thenComparing(p -> p.getPhone() != null)) // a tie goes to the personal offer
                 .orElse(null);
     }
