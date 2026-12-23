@@ -43,6 +43,20 @@ public class PromoEligibility {
     public static final String FLOOR_MESSAGE =
             " can't be used on this order — these items are already at our lowest online price";
 
+    /** Why the floor refuses [p] here, naming the outlets whose items leave no room. */
+    public String floorMessage(PromoCode p, Map<String, Double> outletTotals) {
+        Map<String, Double> room = floor.roomPct();
+        List<String> names = new ArrayList<>();
+        if (outletTotals != null) {
+            outletTotals.forEach((id, v) -> {
+                if (v != null && v > 0 && room.getOrDefault(id, 0.0) <= 0) names.add(outletName(id));
+            });
+        }
+        if (names.isEmpty() || names.size() == outletTotals.size()) return p.getCode() + FLOOR_MESSAGE;
+        return p.getCode() + " can't be used with " + String.join(" or ", names)
+                + " items in your cart — they're already at our lowest online price";
+    }
+
     /**
      * The part of the cart a code counts: the whole cart, or for an
      * outlet-only code just that outlet's items ([outletTotals] = outlet id →
