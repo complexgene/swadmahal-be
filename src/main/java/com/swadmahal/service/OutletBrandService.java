@@ -34,7 +34,8 @@ public class OutletBrandService {
      * owner's ratingValue, HIDDEN = no rating on this outlet.
      */
     public record Outlet(String id, String name, String tagline, String logo, boolean vegOnly,
-                         boolean active, int sortOrder, String ratingMode, Double ratingValue) {}
+                         boolean active, int sortOrder, String ratingMode, Double ratingValue,
+                         String fssaiLicense, String legalName, String legalAddress) {}
 
     public static final double MIN_SHOWN_RATING = 4.6;
 
@@ -52,6 +53,10 @@ public class OutletBrandService {
                 )""");
         jdbc.execute("ALTER TABLE outlets ADD COLUMN IF NOT EXISTS rating_mode VARCHAR(8) NOT NULL DEFAULT 'AUTO'");
         jdbc.execute("ALTER TABLE outlets ADD COLUMN IF NOT EXISTS rating_value DECIMAL(2,1)");
+        // Shown to customers behind the ⓘ next to the outlet name (FSSAI rules).
+        jdbc.execute("ALTER TABLE outlets ADD COLUMN IF NOT EXISTS fssai_license VARCHAR(14)");
+        jdbc.execute("ALTER TABLE outlets ADD COLUMN IF NOT EXISTS legal_name VARCHAR(120)");
+        jdbc.execute("ALTER TABLE outlets ADD COLUMN IF NOT EXISTS legal_address VARCHAR(300)");
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM outlets", Integer.class);
         if (n != null && n > 0) return;
         jdbc.update("INSERT INTO outlets VALUES (?,?,?,?,?,?,?)", DEFAULT_OUTLET, "Swadmahal",
@@ -64,11 +69,12 @@ public class OutletBrandService {
     }
 
     public List<Outlet> all() {
-        return jdbc.query("SELECT id, name, tagline, logo, veg_only, active, sort_order, rating_mode, rating_value "
-                        + "FROM outlets ORDER BY sort_order, name",
+        return jdbc.query("SELECT id, name, tagline, logo, veg_only, active, sort_order, rating_mode, rating_value, "
+                        + "fssai_license, legal_name, legal_address FROM outlets ORDER BY sort_order, name",
                 (rs, i) -> new Outlet(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
                         rs.getBoolean(5), rs.getBoolean(6), rs.getInt(7), rs.getString(8),
-                        rs.getObject(9) == null ? null : rs.getDouble(9)));
+                        rs.getObject(9) == null ? null : rs.getDouble(9),
+                        rs.getString(10), rs.getString(11), rs.getString(12)));
     }
 
     public List<Outlet> active() {
@@ -116,6 +122,21 @@ public class OutletBrandService {
         if (body.get("active") instanceof Boolean a) {
             if (!a && DEFAULT_OUTLET.equals(id)) throw new IllegalArgumentException("Swadmahal can't be hidden");
             jdbc.update("UPDATE outlets SET active = ? WHERE id = ?", a, id);
+        }
+        if (body.containsKey("fssaiLicense")) {
+            String f = body.get("fssaiLicense") == null ? "" : ((String) body.get("fssaiLicense")).replaceAll("\\s", "");
+            if (!f.isEmpty() && !f.matches("\\d{14}")) throw new IllegalArgumentException("FSSAI license number is 14 digits");
+            jdbc.update("UPDATE outlets SET fssai_license = ? WHERE id = ?", f.isEmpty() ? null : f, id);
+        }
+        if (body.containsKey("legalName")) {
+            String t = (String) body.get("legalName");
+            if (t != null && t.strip().length() > 120) throw new IllegalArgumentException("Legal name: up to 120 characters");
+            jdbc.update("UPDATE outlets SET legal_name = ? WHERE id = ?", t == null || t.isBlank() ? null : t.strip(), id);
+        }
+        if (body.containsKey("legalAddress")) {
+            String t = (String) body.get("legalAddress");
+            if (t != null && t.strip().length() > 300) throw new IllegalArgumentException("Address: up to 300 characters");
+            jdbc.update("UPDATE outlets SET legal_address = ? WHERE id = ?", t == null || t.isBlank() ? null : t.strip(), id);
         }
         if (body.get("sortOrder") instanceof Number n) jdbc.update("UPDATE outlets SET sort_order = ? WHERE id = ?", n.intValue(), id);
         if (body.get("ratingMode") instanceof String mode) {

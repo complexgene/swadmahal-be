@@ -13,7 +13,7 @@ class OutletBrandServiceTest {
     }
 
     private static OutletBrandService.Outlet outlet(String mode, Double value) {
-        return new OutletBrandService.Outlet("x", "X", null, null, false, true, 1, mode, value);
+        return new OutletBrandService.Outlet("x", "X", null, null, false, true, 1, mode, value, null, null, null);
     }
 
     @Test

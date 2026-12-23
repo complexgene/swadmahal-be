@@ -43,6 +43,9 @@ public class OutletBrandController {
             m.put("active", o.active());
             m.put("sortOrder", o.sortOrder());
             m.put("rating", OutletBrandService.shownRating(o, kitchen)); // what customers see; null = none
+            m.put("fssaiLicense", o.fssaiLicense());
+            m.put("legalName", o.legalName());
+            m.put("legalAddress", o.legalAddress());
             if (all) {
                 m.put("ratingMode", o.ratingMode());
                 m.put("ratingValue", o.ratingValue());
