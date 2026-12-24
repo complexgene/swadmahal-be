@@ -29,6 +29,7 @@ public class PromoReportController {
     private final JdbcTemplate jdbc;
     private final DineInFloor floor;
     private final OfferBudget offerBudget;
+    private final com.swadmahal.service.FreebieService freebies;
 
     static final String[] KINDS = {"AI offer", "Welcome offer", "Promobot", "Promo code", "No promo"};
 
@@ -95,6 +96,11 @@ public class PromoReportController {
         out.put("kinds", kinds);
         out.put("codes", codes);
         out.put("budget", budget());
+        try {
+            out.put("freebies", freebies.stats(from));
+        } catch (Exception ignored) {
+            // column not there yet
+        }
         out.put("floor", Map.of("roomOverDineInPct", floor.roomPct(), "deliveryGap", floor.deliveryGap()));
         out.put("notes", notes(promo, byKind.get("No promo"), byKind));
         return out;

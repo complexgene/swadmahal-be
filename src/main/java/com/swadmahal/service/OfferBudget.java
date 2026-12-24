@@ -12,7 +12,7 @@ import java.util.Map;
 /**
  * Offer budget as a share of gross sales: over the last 7 days, everything
  * given away in offers (code discounts + waived delivery, all kinds of
- * codes) may be at most budget_pct % of gross online sales (what the
+ * codes, plus the food cost of freebies) may be at most budget_pct % of gross online sales (what the
  * orders were worth before offers) — never less than the minimum weekly
  * ₹ (weekly_budget), so a slow week can still win new customers.
  * Promobot and the AI offers stop handing out new codes once it's used up;
@@ -53,7 +53,8 @@ public class OfferBudget {
         Timestamp from = Timestamp.valueOf(LocalDateTime.now(FunnelService.IST).minusDays(WINDOW_DAYS));
         Map<String, Object> r = jdbc.queryForMap("""
                 SELECT COALESCE(SUM(order_amount + COALESCE(promo_discount, 0)), 0) gross,
-                       COALESCE(SUM(CASE WHEN promo_code IS NOT NULL THEN COALESCE(promo_discount, 0) ELSE 0 END), 0) spent
+                       COALESCE(SUM(CASE WHEN promo_code IS NOT NULL THEN COALESCE(promo_discount, 0) ELSE 0 END)
+                                + SUM(COALESCE(freebie_cost, 0)), 0) spent
                 FROM orders WHERE order_date >= ? AND order_status <> 'CANCELLED'
                   AND COALESCE(order_type, 'ONLINE') = 'ONLINE'""", from);
         double gross = ((Number) r.get("gross")).doubleValue();

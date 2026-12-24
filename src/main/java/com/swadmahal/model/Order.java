@@ -87,6 +87,13 @@ public class Order {
     @Column(name = "referral_discount")
     private Double referralDiscount;
 
+    /** Free items on this order (freebies): their online price to the customer, and food cost (₹). */
+    @Column(name = "freebie_value")
+    private Double freebieValue;
+
+    @Column(name = "freebie_cost")
+    private Double freebieCost;
+
     /** What the promo code saved on this order: food discount or delivery waived (₹). */
     @Column(name = "promo_discount")
     private Double promoDiscount;

@@ -47,6 +47,7 @@ public class OrderService {
     private final DeliveryChargeService deliveryChargeService;
     private final OutletService outletService;
     private final OrderEventService orderEventService;
+    private final FreebieService freebieService;
 
     private static final long RIDER_BROADCAST_BASE_DELAY_SECONDS = 120;
 
@@ -251,9 +252,21 @@ public class OrderService {
         if (referralDiscount > 0) order.setReferralDiscount(referralDiscount);
         if (pointsRedeemed > 0) order.setPointsRedeemed(pointsRedeemed);
 
+        // Freebies: free items this order qualifies for, added as ₹0 lines.
+        if (!isDineIn) {
+            boolean firstOrder = phone != null && !"WALK-IN".equals(phone)
+                    && orderRepository.findByMobileNumberOrderByOrderDateDesc(phone).isEmpty();
+            try {
+                freebieService.apply(order, items, firstOrder);
+            } catch (Exception e) {
+                log.warn("[Freebie] skipped for {}: {}", orderId, e.toString());
+            }
+        }
+        double freebieValue = order.getFreebieValue() != null ? order.getFreebieValue() : 0.0;
+
         order.setOrderAmount(serverTotal - promoSavings - referralDiscount - pointsRedeemed);
         order.setSavings((request.getSavings() != null ? request.getSavings() : 0.0) + promoSavings + deliveryWaived
-                + referralDiscount + pointsRedeemed);
+                + referralDiscount + pointsRedeemed + freebieValue);
 
         if (!isDineIn) {
             // Packaging = per-item packing + the flat per-order packaging charge;
