@@ -16,10 +16,12 @@ import java.util.Map;
 /**
  * Freebies: "Free Masala Coke on orders above ₹199" — per outlet, a menu item
  * given free once that outlet's items in an online order reach the minimum.
- * The server adds it to the order itself (₹0 line, "(FREE)"), so it can't be
- * faked; the app only shows it. One freebie per outlet per order — the
- * biggest one the order qualifies for. Its food cost counts towards the
- * offer budget, and freebies pause once that budget is used up.
+ * Several freebies at an outlet = a choice: the customer picks one in the
+ * cart (any whose minimum their items reach). The server checks the pick and
+ * adds it to the order itself (₹0 line, "(FREE)"), so it can't be faked.
+ * One freebie per outlet per order. A master switch turns all freebies off;
+ * their food cost counts towards the offer budget, and they pause once that
+ * budget is used up.
  */
 @Slf4j
 @Service
@@ -45,6 +47,21 @@ public class FreebieService {
                   active BOOLEAN NOT NULL DEFAULT TRUE,
                   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
                 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci""");
+        jdbc.execute("ALTER TABLE promobot_settings ADD COLUMN IF NOT EXISTS freebies_enabled BOOLEAN NOT NULL DEFAULT TRUE");
+    }
+
+    /** Master switch for all freebies (partner app). */
+    public boolean enabled() {
+        try {
+            Boolean b = jdbc.queryForObject("SELECT freebies_enabled FROM promobot_settings WHERE id = 1", Boolean.class);
+            return b == null || b;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    public void setEnabled(boolean on) {
+        jdbc.update("UPDATE promobot_settings SET freebies_enabled = ? WHERE id = 1", on);
     }
 
     /** All freebies with their item's name, image and online price (partner app). */
@@ -59,6 +76,7 @@ public class FreebieService {
 
     /** What customers can get right now: active, item on the menu, budget not used up. */
     public List<Map<String, Object>> live() {
+        if (!enabled()) return List.of();
         try {
             if (budget.status().usedUp()) return List.of();
         } catch (Exception ignored) {
@@ -80,11 +98,12 @@ public class FreebieService {
     }
 
     /**
-     * Adds the freebies this online order qualifies for to [items] and records
-     * their value/cost on the order. [firstOrder] = the customer has no
-     * earlier orders.
+     * Adds the freebies the customer picked ([chosen] freebie ids) to [items],
+     * if the order qualifies for them, and records their value/cost on the
+     * order. [firstOrder] = the customer has no earlier orders.
      */
-    public void apply(Order order, List<OrderItem> items, boolean firstOrder) {
+    public void apply(Order order, List<OrderItem> items, boolean firstOrder, List<Long> chosen) {
+        if (chosen == null || chosen.isEmpty()) return;
         List<Map<String, Object>> live = live();
         if (live.isEmpty()) return;
         Map<String, Double> outletTotals = new LinkedHashMap<>();
@@ -94,7 +113,7 @@ public class FreebieService {
         double value = 0, cost = 0;
         List<OrderItem> added = new ArrayList<>();
         for (Map.Entry<String, Double> e : outletTotals.entrySet()) {
-            Map<String, Object> best = pick(live, e.getKey(), e.getValue(), firstOrder);
+            Map<String, Object> best = pick(live, chosen, e.getKey(), e.getValue(), firstOrder);
             if (best == null) continue;
             String itemId = String.valueOf(best.get("menuItemId"));
             double v = ((Number) best.get("value")).doubleValue();
@@ -125,11 +144,13 @@ public class FreebieService {
         log.info("[Freebie] {} gets {} free item(s) worth ₹{}", order.getOrderId(), added.size(), value);
     }
 
-    /** The biggest freebie (highest minimum) this outlet's ₹ qualifies for. */
-    static Map<String, Object> pick(List<Map<String, Object>> live, String outletId, double outletTotal, boolean firstOrder) {
+    /** The customer's pick at this outlet, if this outlet's ₹ qualifies for it (first valid pick wins). */
+    static Map<String, Object> pick(List<Map<String, Object>> live, List<Long> chosen, String outletId,
+                                    double outletTotal, boolean firstOrder) {
         Map<String, Object> best = null;
         for (Map<String, Object> f : live) {
             if (!outletId.equals(f.get("outletId"))) continue;
+            if (!chosen.contains(((Number) f.get("id")).longValue())) continue;
             if (truthy(f.get("firstOrderOnly")) && !firstOrder) continue;
             int min = ((Number) f.get("minOrder")).intValue();
             if (outletTotal < min) continue;

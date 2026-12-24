@@ -257,7 +257,7 @@ public class OrderService {
             boolean firstOrder = phone != null && !"WALK-IN".equals(phone)
                     && orderRepository.findByMobileNumberOrderByOrderDateDesc(phone).isEmpty();
             try {
-                freebieService.apply(order, items, firstOrder);
+                freebieService.apply(order, items, firstOrder, request.getFreebieIds());
             } catch (Exception e) {
                 log.warn("[Freebie] skipped for {}: {}", orderId, e.toString());
             }

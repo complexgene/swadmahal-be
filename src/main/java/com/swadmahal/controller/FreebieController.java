@@ -10,7 +10,8 @@ import java.util.Map;
 
 /**
  * GET    /v1/freebies          live freebies for the customer app
- * GET    /v1/freebies/all      every freebie (partner app)
+ * GET    /v1/freebies/all      {enabled, freebies: [...]} (partner app)
+ * PATCH  /v1/freebies/settings {enabled} — master switch
  * POST   /v1/freebies          {outletId, menuItemId, minOrder, firstOrderOnly?}
  * PATCH  /v1/freebies/{id}     {active?, minOrder?, firstOrderOnly?, menuItemId?}
  * DELETE /v1/freebies/{id}
@@ -28,8 +29,14 @@ public class FreebieController {
     }
 
     @GetMapping("/all")
-    public List<Map<String, Object>> all() {
-        return freebies.all();
+    public Map<String, Object> all() {
+        return Map.of("enabled", freebies.enabled(), "freebies", freebies.all());
+    }
+
+    @PatchMapping("/settings")
+    public Map<String, Object> settings(@RequestBody Map<String, Object> body) {
+        if (body.get("enabled") instanceof Boolean b) freebies.setEnabled(b);
+        return Map.of("enabled", freebies.enabled());
     }
 
     @PostMapping

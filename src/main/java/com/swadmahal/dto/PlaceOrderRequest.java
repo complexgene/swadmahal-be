@@ -14,6 +14,8 @@ public class PlaceOrderRequest {
     private Double savings;
     private String paymentMethod;
     private String promoCode;
+    /** Freebies the customer picked in the cart (one per outlet); checked server-side. */
+    private List<Long> freebieIds;
     /** Invite points the customer wants to spend (needs their login token). */
     private Integer pointsToRedeem;
 
