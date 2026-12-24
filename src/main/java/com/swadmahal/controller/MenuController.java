@@ -290,12 +290,27 @@ public class MenuController {
         return ResponseEntity.ok(customerVersionBody(cfg));
     }
 
+    private static volatile String storeCache;
+    private static volatile long storeCacheAt;
+
+    /** App Store version, remembered for 5 minutes (the customer app asks on every launch). */
+    static String cachedAppStoreVersion() {
+        if (storeCache != null && System.currentTimeMillis() - storeCacheAt < 5 * 60_000L) return storeCache;
+        String v = appStoreVersion();
+        if (v != null) {
+            storeCache = v;
+            storeCacheAt = System.currentTimeMillis();
+        }
+        return v != null ? v : storeCache;
+    }
+
     /** Version of the customer app live on the App Store (India), or null if Apple can't be reached. */
     static String appStoreVersion() {
         try {
             var client = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build();
             var req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(
-                    "https://itunes.apple.com/lookup?bundleId=com.sbzcafe.swadmahal&country=in"))
+                    "https://itunes.apple.com/lookup?bundleId=com.sbzcafe.swadmahal&country=in&t=" + System.currentTimeMillis()))
+                    .header("Cache-Control", "no-cache")
                     .timeout(java.time.Duration.ofSeconds(8)).build();
             String body = client.send(req, java.net.http.HttpResponse.BodyHandlers.ofString()).body();
             var m = java.util.regex.Pattern.compile("\"version\"\\s*:\\s*\"([0-9.]+)\"").matcher(body);
@@ -316,7 +331,9 @@ public class MenuController {
     }
 
     private static Map<String, String> customerVersionBody(MenuConfig cfg) {
+        String store = cachedAppStoreVersion();
         return Map.of(
+            "appStoreVersion", store != null ? store : "",
             "minCustomerVersion", cfg.getMinCustomerVersion(),
             "customerApkUrl", cfg.getCustomerApkUrl() != null ? cfg.getCustomerApkUrl() : "",
             "minCustomerIosVersion", cfg.getMinCustomerIosVersion() != null ? cfg.getMinCustomerIosVersion() : "",
