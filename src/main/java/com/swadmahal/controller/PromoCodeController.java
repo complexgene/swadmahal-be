@@ -79,7 +79,7 @@ public class PromoCodeController {
                 .orElse(null);
         if (best == null) return ResponseEntity.ok(Map.of("valid", false));
         Map<String, Object> out = new java.util.LinkedHashMap<>(applied(best, PromoEligibility.scoped(best, cartTotal, outletTotals),
-                eligibility.allowance(cartTotal, outletTotals), ""));
+                eligibility.allowance(best, cartTotal, outletTotals), ""));
         out.put("personal", best.getPhone() != null);
         out.put("expiresAt", best.getExpiresAt() == null ? null : best.getExpiresAt().toString());
         out.put("headline", PromoEligibility.headline(best));
@@ -238,6 +238,6 @@ public class PromoCodeController {
         String why = eligibility.reject(promo, mobileNumber, cartTotal, outletTotals);
         if (why != null) return ResponseEntity.ok(Map.of("valid", false, "message", why));
         return ResponseEntity.ok(applied(promo, PromoEligibility.scoped(promo, cartTotal, outletTotals),
-                eligibility.allowance(cartTotal, outletTotals), eligibility.floorMessage(promo, outletTotals)));
+                eligibility.allowance(promo, cartTotal, outletTotals), eligibility.floorMessage(promo, outletTotals)));
     }
 }

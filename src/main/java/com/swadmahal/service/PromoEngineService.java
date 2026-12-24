@@ -117,6 +117,15 @@ public class PromoEngineService {
         }
         boolean fd = "FREE_DELIVERY".equals(m.get("kind"));
         int percent = num(m.get("percent")), cap = num(m.get("cap")), min = num(m.get("minOrder"));
+        if (p != null && (p.getDiscountPercent() != (fd ? 0 : percent) || p.getCapRupees() != (fd ? 0 : cap)
+                || Boolean.TRUE.equals(p.getFreeDelivery()) != fd)) {
+            // The deal changed and the code's name says the old one: retire it
+            // (kept as a welcome code for the report) and make a new one.
+            p.setActive(false);
+            p.setRuleKey("W:x" + p.getId());
+            promoRepo.save(p);
+            p = null;
+        }
         if (p == null) {
             p = new PromoCode();
             String prefix = outletId.replaceAll("[^A-Za-z]", "").toUpperCase();
@@ -134,6 +143,7 @@ public class PromoEngineService {
         p.setCapRupees(fd ? 0 : cap);
         p.setMinOrderValue(min);
         p.setFreeDelivery(fd);
+        p.setFloorExempt(true); // first-order offer: acquisition spend, budget-capped
         p.setActive(true);
         return promoRepo.save(p);
     }
@@ -168,6 +178,7 @@ public class PromoEngineService {
         p.setPhone(phone);
         p.setMaxUses(1);
         p.setOutletId(outletId);
+        p.setFloorExempt(Boolean.TRUE.equals(m.get("launch")));
         p.setExpiresAt(LocalDateTime.of(LocalDate.now(FunnelService.IST), LocalTime.of(23, 59)));
         p.setSource(PromobotService.SOURCE);
         p.setRuleKey(ruleKey);

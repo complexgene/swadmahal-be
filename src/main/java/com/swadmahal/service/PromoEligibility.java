@@ -32,12 +32,18 @@ public class PromoEligibility {
     /** ₹ the code saves on this cart after the dine-in floor (0 = can't be used here). */
     public double flooredSavings(PromoCode p, double total, double deliveryCharge, Map<String, Double> outletTotals) {
         double raw = savings(p, total, deliveryCharge, outletTotals);
-        return Math.max(0, Math.min(raw, allowance(total, outletTotals)));
+        return Math.max(0, Math.min(raw, allowance(p, total, outletTotals)));
     }
 
     /** ₹ of discount this cart can carry under the dine-in floor (+∞ when the floor is off). */
     public double allowance(double total, Map<String, Double> outletTotals) {
         return floor.allowance(total, outletTotals);
+    }
+
+    /** As above, for a specific code: launch / welcome codes aren't held to the floor. */
+    public double allowance(PromoCode p, double total, Map<String, Double> outletTotals) {
+        if (p != null && Boolean.TRUE.equals(p.getFloorExempt())) return Double.POSITIVE_INFINITY;
+        return allowance(total, outletTotals);
     }
 
     public static final String FLOOR_MESSAGE =

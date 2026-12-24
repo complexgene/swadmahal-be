@@ -214,7 +214,7 @@ public class OrderService {
                     .orElse(null);
             // Dine-in floor: the code may give at most what keeps this order at
             // or above the dine-in price of its items after delivery costs.
-            double allowance = appliedPromo == null ? 0 : Math.max(0, promoEligibility.allowance(serverTotal, outletTotals));
+            double allowance = appliedPromo == null ? 0 : Math.max(0, promoEligibility.allowance(appliedPromo, serverTotal, outletTotals));
             if (appliedPromo != null && allowance <= 0) appliedPromo = null;
             if (appliedPromo != null) {
                 if (Boolean.TRUE.equals(appliedPromo.getFreeDelivery())) {

@@ -75,6 +75,13 @@ public class PromoCode {
     @Column(name = "outlet_id", length = 32)
     private String outletId;
 
+    /**
+     * Launch / welcome offer (a customer's first order at that outlet): it may
+     * go below the dine-in floor — acquisition spend, capped by the offer budget.
+     */
+    @Column(name = "floor_exempt", nullable = false, columnDefinition = "BIT(1) DEFAULT 0")
+    private Boolean floorExempt = false;
+
     /** Staff can pause a code without deleting it — kept for its redemption history. */
     @Column(nullable = false)
     private Boolean active = true;
