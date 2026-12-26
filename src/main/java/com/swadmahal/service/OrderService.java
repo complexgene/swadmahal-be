@@ -592,6 +592,53 @@ public class OrderService {
         }
     }
 
+    /**
+     * A rider declined the order before pickup (rider backend callback). The
+     * rider comes off the order everywhere, the order goes back to where the
+     * kitchen had it (Preparing / Ready) so staff can carry on, and the
+     * rider backend offers it to another rider, whose ASSIGNED callback then
+     * fills the rider in again. Ignored if the order has already moved on
+     * (picked up, cancelled, or another rider is on it now).
+     *
+     * @return true if the order was changed
+     */
+    @Transactional
+    public boolean riderDeclined(String orderId, Long riderId, String riderName) {
+        var rows = jdbc.queryForList(
+                "SELECT order_status, rider_id, rider_name FROM orders WHERE order_id = ? FOR UPDATE", orderId);
+        if (rows.isEmpty()) throw new IllegalArgumentException("Order not found: " + orderId);
+        var r = rows.get(0);
+        String status = String.valueOf(r.get("order_status"));
+        Long current = r.get("rider_id") instanceof Number n ? n.longValue() : null;
+        if (!"ASSIGNED".equals(status) && !"ACCEPTED".equals(status)) {
+            log.info("Order {} is {} — ignoring rider {} declining", orderId, status, riderId);
+            return false;
+        }
+        if (riderId != null && current != null && !riderId.equals(current)) {
+            log.info("Order {} is with rider {} now — ignoring rider {} declining", orderId, current, riderId);
+            return false;
+        }
+        String name = riderName != null && !riderName.isBlank() ? riderName : (String) r.get("rider_name");
+        String back = kitchenStatusBeforeRider(orderId);
+        jdbc.update("UPDATE orders SET order_status = ?, rider_id = NULL, rider_name = NULL, rider_phone = NULL, "
+                + "assigned_at = NULL, previous_rider_name = ?, rider_declined_at = ? WHERE order_id = ?",
+                back, name, LocalDateTime.now(), orderId);
+        String who = name != null && !name.isBlank() ? name : "The rider";
+        orderEventService.record(orderId, OrderEvent.Type.STATUS, OrderEvent.Actor.RIDER, status, back,
+                who + " declined — finding another rider");
+        fcmService.sendReminderToPartner("🛵 Rider changed",
+                who + " declined order " + orderId + ". Finding another rider.");
+        log.info("Order {}: rider {} declined, back to {}", orderId, riderId, back);
+        return true;
+    }
+
+    /** Where the kitchen had the order before a rider was put on it. */
+    String kitchenStatusBeforeRider(String orderId) {
+        var s = jdbc.queryForList("SELECT to_status FROM order_events WHERE order_id = ? AND type = 'STATUS' "
+                + "AND to_status IN ('PENDING', 'PREPARING', 'READY') ORDER BY id DESC LIMIT 1", String.class, orderId);
+        return s.isEmpty() ? "PREPARING" : s.get(0);
+    }
+
     private static final long CANCEL_WINDOW_SECONDS = 60;
 
     /**

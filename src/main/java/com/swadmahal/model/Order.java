@@ -165,6 +165,13 @@ public class Order {
     @Column(name = "rider_phone")
     private String riderPhone;
 
+    /** Last rider who declined this order after it was given to them (shown to staff). */
+    @Column(name = "previous_rider_name")
+    private String previousRiderName;
+
+    @Column(name = "rider_declined_at")
+    private LocalDateTime riderDeclinedAt;
+
     // When broadcastToRiders should fire — orderDate + 30% of total prep time.
     // Null for dine-in orders, which never get broadcast to riders.
     @Column(name = "rider_broadcast_at")

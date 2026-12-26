@@ -47,6 +47,9 @@ public class OrderResponse {
     private String restaurantAddress;
     private String riderName;
     private String riderPhone;
+    /** The rider who last declined this order, and when — the partner app shows the swap. */
+    private String previousRiderName;
+    private String riderDeclinedAt;
     private String preparingAt;
     private String assignedAt;
     private String pickedUpAt;
@@ -89,6 +92,8 @@ public class OrderResponse {
         res.setRestaurantAddress(order.getRestaurantAddress());
         res.setRiderName(order.getRiderName());
         res.setRiderPhone(order.getRiderPhone());
+        res.setPreviousRiderName(order.getPreviousRiderName());
+        res.setRiderDeclinedAt(order.getRiderDeclinedAt() != null ? order.getRiderDeclinedAt().format(FORMATTER) : null);
         res.setPreparingAt(order.getPreparingAt() != null ? order.getPreparingAt().format(FORMATTER) : null);
         res.setAssignedAt(order.getAssignedAt() != null ? order.getAssignedAt().format(FORMATTER) : null);
         res.setPickedUpAt(order.getPickedUpAt() != null ? order.getPickedUpAt().format(FORMATTER) : null);

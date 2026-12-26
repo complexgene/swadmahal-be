@@ -77,6 +77,20 @@ public class OrderController {
     }
 
     /**
+     * Internal callback — the rider backend tells us a rider declined the order
+     * before pickup. POST /v1/orders/{orderId}/rider-declined  { "riderId": 3, "riderName": "Pritam" }
+     */
+    @PostMapping("/{orderId}/rider-declined")
+    public ResponseEntity<Map<String, Object>> riderDeclined(
+            @PathVariable String orderId,
+            @RequestBody Map<String, Object> body
+    ) {
+        Long riderId = body.get("riderId") != null ? Long.valueOf(body.get("riderId").toString()) : null;
+        boolean done = orderService.riderDeclined(orderId, riderId, (String) body.get("riderName"));
+        return ResponseEntity.ok(Map.of("updated", done));
+    }
+
+    /**
      * Customer-initiated cancellation — only allowed within 60 seconds of
      * placing the order (enforced server-side in OrderService.cancelOrder).
      * POST /v1/orders/{orderId}/cancel
