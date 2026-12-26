@@ -28,6 +28,7 @@ public class PromoCodeController {
     private final OrderRepository orderRepository;
     private final PromoEligibility eligibility;
     private final CustomerJwtService customerJwtService;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private String phone(String authorization) {
         return authorization != null && authorization.startsWith("Bearer ")
@@ -144,6 +145,9 @@ public class PromoCodeController {
      *          "minOrderValue": 250, "firstOrderOnly": true }
      * Free delivery: { "code": "FREEDEL", "freeDelivery": true, "minOrderValue": 300,
      *          "capRupees": 0 (0 = waive the whole delivery charge) }
+     * Flat ₹ off: { "code": "SAVE59OF199", "flatRupees": 59, "minOrderValue": 199 }
+     * Optional: "outletId": "yum-veg" (only that outlet's items count; null = any outlet),
+     *           "floorExempt": true (give the full amount even below dine-in prices).
      */
     @PostMapping
     public ResponseEntity<?> create(@RequestBody Map<String, Object> body) {
@@ -157,6 +161,23 @@ public class PromoCodeController {
         boolean freeDelivery = Boolean.TRUE.equals(body.get("freeDelivery"));
         Integer percent = intOrNull(body.get("discountPercent"));
         Integer cap = intOrNull(body.get("capRupees"));
+        int minOrder = body.get("minOrderValue") instanceof Number m ? m.intValue() : 0;
+        Integer flat = intOrNull(body.get("flatRupees"));
+        if (!freeDelivery && flat != null) {
+            // Stored the way flat offers always are: 100% up to ₹flat.
+            if (flat <= 0) return ResponseEntity.badRequest().body(Map.of("error", "Enter the ₹ amount off"));
+            if (minOrder <= flat) {
+                return ResponseEntity.badRequest().body(Map.of("error",
+                        "Minimum order must be more than the ₹" + flat + " off"));
+            }
+            percent = 100;
+            cap = flat;
+        }
+        String outletId = body.get("outletId") instanceof String o && !o.isBlank() ? o.trim() : null;
+        if (outletId != null) {
+            Integer known = jdbc.queryForObject("SELECT COUNT(*) FROM outlets WHERE id = ?", Integer.class, outletId);
+            if (known == null || known == 0) return ResponseEntity.badRequest().body(Map.of("error", "Unknown outlet " + outletId));
+        }
         if (!freeDelivery && (percent == null || cap == null)) {
             return ResponseEntity.badRequest().body(Map.of("error", "discountPercent and capRupees are required"));
         }
@@ -165,8 +186,10 @@ public class PromoCodeController {
         p.setFreeDelivery(freeDelivery);
         p.setDiscountPercent(percent != null ? percent : 0);
         p.setCapRupees(cap != null ? cap : 0);
-        p.setMinOrderValue(body.get("minOrderValue") != null ? ((Number) body.get("minOrderValue")).intValue() : 0);
+        p.setMinOrderValue(minOrder);
         p.setFirstOrderOnly(Boolean.TRUE.equals(body.get("firstOrderOnly")));
+        p.setOutletId(outletId);
+        p.setFloorExempt(Boolean.TRUE.equals(body.get("floorExempt")));
         p.setActive(true);
         PromoCode saved = promoCodeRepo.save(p);
         log.info("[PromoCode] Created: {} ({}% off, cap ₹{}, min ₹{}, freeDelivery={})",
@@ -192,6 +215,7 @@ public class PromoCodeController {
         if (body.containsKey("minOrderValue")) p.setMinOrderValue(((Number) body.get("minOrderValue")).intValue());
         if (body.containsKey("firstOrderOnly")) p.setFirstOrderOnly((Boolean) body.get("firstOrderOnly"));
         if (body.containsKey("active")) p.setActive((Boolean) body.get("active"));
+        if (body.containsKey("floorExempt")) p.setFloorExempt(Boolean.TRUE.equals(body.get("floorExempt")));
         PromoCode saved = promoCodeRepo.save(p);
         log.info("[PromoCode] Updated: {} (active={})", saved.getCode(), saved.getActive());
         return ResponseEntity.ok(saved);
