@@ -31,7 +31,7 @@ public class PromoReportController {
     private final OfferBudget offerBudget;
     private final com.swadmahal.service.FreebieService freebies;
 
-    static final String[] KINDS = {"AI offer", "Welcome offer", "Promo code", "No promo"};
+    static final String[] KINDS = {"AI offer", "Outlet offer", "Welcome offer", "Promo code", "No promo"};
 
     @GetMapping("/promo-report")
     public Map<String, Object> report(@RequestParam(defaultValue = "30") int days) {
@@ -72,7 +72,7 @@ public class PromoReportController {
         Map<String, Integer> issued = new LinkedHashMap<>();
         jdbc.query("""
                 SELECT CASE WHEN rule_key LIKE 'ENGINE:%' THEN 'AI offer' WHEN rule_key LIKE 'W:%' THEN 'Welcome offer'
-                            WHEN source = 'PROMOBOT' THEN 'AI offer' ELSE 'Promo code' END k, COUNT(*) n
+                            WHEN source = 'PROMOBOT' THEN 'AI offer' WHEN source = 'LADDER' THEN 'Outlet offer' ELSE 'Promo code' END k, COUNT(*) n
                 FROM promo_codes WHERE created_at >= ? GROUP BY k""",
                 rs -> { issued.put(rs.getString("k"), rs.getInt("n")); }, from);
 
@@ -114,6 +114,7 @@ public class PromoReportController {
         if (code == null || code.isBlank()) return "No promo";
         if (ruleKey != null && ruleKey.startsWith("ENGINE:")) return "AI offer";
         if (ruleKey != null && ruleKey.startsWith("W:")) return "Welcome offer";
+        if ("LADDER".equals(source)) return "Outlet offer";
         // Promobot's reminders now carry the AI's offer; its older fixed-rule codes count here too.
         if ("PROMOBOT".equals(source)) return "AI offer";
         return "Promo code";

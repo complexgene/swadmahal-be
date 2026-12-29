@@ -31,6 +31,7 @@ public class ProfitFloorController {
     private final DeliveryChargeService delivery;
     private final OutletBrandService outlets;
     private final MenuService menuService;
+    private final com.swadmahal.service.OfferLadder ladder;
 
     @GetMapping
     public Map<String, Object> overview() {
@@ -46,6 +47,8 @@ public class ProfitFloorController {
             m.put("id", o.id());
             m.put("name", o.name());
             m.putAll(summary.getOrDefault(o.id(), Map.of()));
+            m.put("costLike", floor.costLike().get(o.id()));
+            m.put("offers", ladder.live().getOrDefault(o.id(), List.of()));
             List<Map<String, Object>> examples = new ArrayList<>();
             for (double[] e : new double[][]{{199, 2}, {299, 3}, {399, 5}}) {
                 Map<String, Object> b = floor.breakdown(o.id(), e[0], e[1], charge(e[1]));
@@ -56,6 +59,7 @@ public class ProfitFloorController {
             list.add(m);
         }
         out.put("outlets", list);
+        out.put("ladderEnabled", ladder.enabled());
         return out;
     }
 
@@ -65,10 +69,29 @@ public class ProfitFloorController {
             Integer min = body.get("minProfit") instanceof Number n ? n.intValue() : null;
             Integer extra = body.get("uncostedMargin") instanceof Number n ? n.intValue() : null;
             Integer fee = body.get("feeMinProfit") instanceof Number n ? n.intValue() : null;
-            return ResponseEntity.ok(floor.updateSettings(min, extra, fee).toMap());
+            Map<String, Object> r = floor.updateSettings(min, extra, fee).toMap();
+            ladder.sync();
+            return ResponseEntity.ok(r);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
+    }
+
+    /** PATCH /v1/profit-floor/ladder {enabled} — outlet offers on/off (re-sized right away). */
+    @PatchMapping("/ladder")
+    public Map<String, Object> ladder(@RequestBody Map<String, Object> body) {
+        if (body.get("enabled") instanceof Boolean b) ladder.setEnabled(b);
+        else ladder.sync();
+        return Map.of("ok", true, "enabled", ladder.enabled());
+    }
+
+    /** PATCH /v1/profit-floor/outlets/{id} {costLike: "swadmahal" | null} — use another outlet's costing. */
+    @PatchMapping("/outlets/{id}")
+    public Map<String, Object> setCostLike(@PathVariable String id, @RequestBody Map<String, Object> body) {
+        Object like = body.get("costLike");
+        floor.setCostLike(id, like == null ? null : like.toString());
+        ladder.sync();
+        return Map.of("ok", true);
     }
 
     @GetMapping("/items")

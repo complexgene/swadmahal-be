@@ -54,8 +54,18 @@ public class ProfitFloor {
         }
     }
 
-    /** Per item: outlet, online price, dine-in price, cost price (0 = not set). */
-    record Item(String name, String outlet, double online, double dineIn, double cost, boolean onMenu) {}
+    /**
+     * Per item: outlet, online price, dine-in price, cost price (0 = not set).
+     * costShare/costLike: for an outlet that's a brand of another kitchen
+     * (Yum Veg, Oye Tandoors → Swadmahal), an item without a cost price costs
+     * the same share of its price as at that kitchen.
+     */
+    record Item(String name, String outlet, double online, double dineIn, double cost, boolean onMenu,
+                double costShare, String costLike) {
+        Item(String name, String outlet, double online, double dineIn, double cost, boolean onMenu) {
+            this(name, outlet, online, dineIn, cost, onMenu, 0, null);
+        }
+    }
 
     record Snapshot(Map<String, Item> items, Map<String, Double> marginRatio, long at) {}
 
@@ -75,6 +85,14 @@ public class ProfitFloor {
             jdbc.update("INSERT IGNORE INTO profit_floor_config (id) VALUES (1)");
             jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS fee_min_profit INT NOT NULL DEFAULT "
                     + DEFAULT_FEE_MIN_PROFIT);
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS ladder_enabled BOOLEAN NOT NULL DEFAULT TRUE");
+            jdbc.execute("""
+                    CREATE TABLE IF NOT EXISTS profit_floor_outlets (
+                      outlet_id VARCHAR(32) PRIMARY KEY,
+                      cost_like VARCHAR(32) NULL
+                    ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci""");
+            // Yum Veg and Oye Tandoors are brands cooked in Swadmahal's kitchen.
+            jdbc.update("INSERT IGNORE INTO profit_floor_outlets VALUES ('yum-veg', 'swadmahal'), ('oye-tandoors', 'swadmahal')");
         } catch (Exception e) {
             log.warn("[ProfitFloor] could not create its table: {}", e.toString());
         }
@@ -112,6 +130,25 @@ public class ProfitFloor {
         }
         settingsCache = null;
         return settings();
+    }
+
+    /** Outlet → the outlet whose costing it uses (brands of the same kitchen). */
+    public Map<String, String> costLike() {
+        Map<String, String> m = new HashMap<>();
+        try {
+            jdbc.query("SELECT outlet_id, cost_like FROM profit_floor_outlets WHERE cost_like IS NOT NULL",
+                    rs -> { m.put(rs.getString(1), rs.getString(2)); });
+        } catch (Exception ignored) {
+            // table not there yet
+        }
+        return m;
+    }
+
+    public void setCostLike(String outletId, String like) {
+        if (like != null && (like.isBlank() || like.equals(outletId))) like = null;
+        jdbc.update("INSERT INTO profit_floor_outlets (outlet_id, cost_like) VALUES (?, ?) "
+                + "ON DUPLICATE KEY UPDATE cost_like = VALUES(cost_like)", outletId, like);
+        cached = null;
     }
 
     // ── exact (checkout, or a preview that sends the items) ────────────
@@ -171,6 +208,7 @@ public class ProfitFloor {
     static double unitCost(Item it, double price, int uncostedMargin) {
         if (it == null) return price;
         if (it.cost() > 0) return it.cost();
+        if (it.costShare() > 0) return price * it.costShare();
         return Math.max(0, it.dineIn() - uncostedMargin);
     }
 
@@ -256,6 +294,7 @@ public class ProfitFloor {
     static String costFrom(Item it, int extra) {
         if (it == null) return "unknown item";
         if (it.cost() > 0) return "cost price";
+        if (it.costShare() > 0) return Math.round(it.costShare() * 100) + "% of price, like " + it.costLike();
         return "dine-in ₹" + Math.round(it.dineIn()) + " − ₹" + extra;
     }
 
@@ -355,6 +394,26 @@ public class ProfitFloor {
         });
         Map<String, Double> ratio = new HashMap<>();
         acc.forEach((k, a) -> ratio.put(k, a[1] > 0 ? a[0] / a[1] : 0.0));
+        // Brands of another kitchen: uncosted items cost the same share of their price as there.
+        Map<String, String> like = costLike();
+        Map<String, String> names = new HashMap<>();
+        jdbc.query("SELECT id, name FROM outlets", rs -> { names.put(rs.getString(1), rs.getString(2)); });
+        like.forEach((outlet, from) -> {
+            Double r = ratio.get(from);
+            if (r == null || like.containsKey(from)) return;
+            double share = Math.max(0.01, 1 - r);
+            String fromName = names.getOrDefault(from, from);
+            items.replaceAll((id, it) -> outlet.equals(it.outlet())
+                    ? new Item(it.name(), it.outlet(), it.online(), it.dineIn(), it.cost(), it.onMenu(), share, fromName) : it);
+            double[] a = new double[2];
+            items.forEach((id, it) -> {
+                if (!outlet.equals(it.outlet()) || !it.onMenu() || it.online() <= 0) return;
+                double w = 1.0 + sold.getOrDefault(id, 0.0);
+                a[0] += w * (it.online() - unitCost(it, it.online(), extra));
+                a[1] += w * it.online();
+            });
+            if (a[1] > 0) ratio.put(outlet, a[0] / a[1]);
+        });
         return new Snapshot(items, ratio, System.currentTimeMillis());
     }
 
