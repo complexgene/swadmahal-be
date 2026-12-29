@@ -11,11 +11,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class PromoEngineTest {
 
     @Test
-    void codeNamesSayOutletAndDeal() {
-        assertTrue(PromoEngineService.codeName("oye-tandoors", false, 20, 60, new Random(1)).matches("OYE20UPTO60-[A-Z2-9]{3}"));
-        assertTrue(PromoEngineService.codeName("swadmahal", true, 0, 0, new Random(1)).startsWith("SWDFREEDEL-"));
-        assertTrue(PromoEngineService.codeName("yum-veg", false, 15, 50, new Random(1)).startsWith("YUM15UPTO50-"));
-        assertTrue(PromoEngineService.codeName("yum-veg", false, 100, 50, new Random(1)).startsWith("YUM50OFF-"));
+    void codeNamesSayTheDeal() {
+        assertTrue(PromoEngineService.codeName("oye-tandoors", false, 20, 60, 199, new Random(1)).matches("GET20UPTO60-[A-Z2-9]{3}"));
+        assertTrue(PromoEngineService.codeName("swadmahal", true, 0, 0, 149, new Random(1)).startsWith("GETFREEDEL-"));
+        assertTrue(PromoEngineService.codeName("yum-veg", false, 100, 89, 149, new Random(1)).startsWith("GET89OFF149-"));
     }
 
     @Test
@@ -58,13 +57,14 @@ class PromoEngineTest {
     }
 
     @Test
-    void dineInFloorAllowance() {
-        Map<String, Double> room = Map.of("swadmahal", 24.0, "oye-tandoors", -25.0);
-        // ₹300 of Swadmahal: 72 room − 17.5 delivery gap
-        assertEquals(54.5, DineInFloor.allowance(room, 17.5, 300, Map.of("swadmahal", 300.0)), 0.01);
-        // Oye only: already below dine-in → nothing
-        assertTrue(DineInFloor.allowance(room, 17.5, 300, Map.of("oye-tandoors", 300.0)) < 0);
-        // old app (no split) counts as the main outlet
-        assertEquals(54.5, DineInFloor.allowance(room, 17.5, 300, null), 0.01);
+    void itemCostIsCostPriceElseDineInLessTen() {
+        // Cost price set: that's the cost.
+        assertEquals(60.0, ProfitFloor.unitCost(new ProfitFloor.Item("x", "swadmahal", 150, 120, 60, true), 150, 10));
+        // No cost price: dine-in ₹120 − ₹10.
+        assertEquals(110.0, ProfitFloor.unitCost(new ProfitFloor.Item("x", "swadmahal", 150, 120, 0, true), 150, 10));
+        // Unknown item: assume no margin at all.
+        assertEquals(150.0, ProfitFloor.unitCost(null, 150, 10));
+        // Same rounding as the menu: ₹199 with 20% off online = ₹159.
+        assertEquals(159.0, ProfitFloor.price(199, 0, 20, 0));
     }
 }

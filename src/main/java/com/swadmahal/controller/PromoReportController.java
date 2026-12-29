@@ -1,6 +1,6 @@
 package com.swadmahal.controller;
 
-import com.swadmahal.service.DineInFloor;
+import com.swadmahal.service.ProfitFloor;
 import com.swadmahal.service.FunnelService;
 import com.swadmahal.service.OfferBudget;
 import lombok.RequiredArgsConstructor;
@@ -19,19 +19,19 @@ import java.util.Map;
 /**
  * GET /v1/promo-report?days=30 — every promo that ran and what it brought:
  * orders, sales, discount given, new customers won, and how many came back
- * within 14 days — by kind (AI offers, welcome offers, Promobot, public
- * codes) and by code, next to orders placed without any promo.
+ * within 14 days — by kind (AI offers incl. reminders, welcome offers,
+ * public codes) and by code, next to orders placed without any promo.
  */
 @RestController
 @RequiredArgsConstructor
 public class PromoReportController {
 
     private final JdbcTemplate jdbc;
-    private final DineInFloor floor;
+    private final ProfitFloor floor;
     private final OfferBudget offerBudget;
     private final com.swadmahal.service.FreebieService freebies;
 
-    static final String[] KINDS = {"AI offer", "Welcome offer", "Promobot", "Promo code", "No promo"};
+    static final String[] KINDS = {"AI offer", "Welcome offer", "Promo code", "No promo"};
 
     @GetMapping("/promo-report")
     public Map<String, Object> report(@RequestParam(defaultValue = "30") int days) {
@@ -72,7 +72,7 @@ public class PromoReportController {
         Map<String, Integer> issued = new LinkedHashMap<>();
         jdbc.query("""
                 SELECT CASE WHEN rule_key LIKE 'ENGINE:%' THEN 'AI offer' WHEN rule_key LIKE 'W:%' THEN 'Welcome offer'
-                            WHEN source = 'PROMOBOT' THEN 'Promobot' ELSE 'Promo code' END k, COUNT(*) n
+                            WHEN source = 'PROMOBOT' THEN 'AI offer' ELSE 'Promo code' END k, COUNT(*) n
                 FROM promo_codes WHERE created_at >= ? GROUP BY k""",
                 rs -> { issued.put(rs.getString("k"), rs.getInt("n")); }, from);
 
@@ -101,7 +101,11 @@ public class PromoReportController {
         } catch (Exception ignored) {
             // column not there yet
         }
-        out.put("floor", Map.of("roomOverDineInPct", floor.roomPct(), "deliveryGap", floor.deliveryGap()));
+        Map<String, Object> pf = new LinkedHashMap<>(floor.settings().toMap());
+        Map<String, Long> marginPct = new LinkedHashMap<>();
+        floor.marginRatio().forEach((k, v) -> marginPct.put(k, Math.round(v * 100)));
+        pf.put("marginPct", marginPct);
+        out.put("profitFloor", pf);
         out.put("notes", notes(promo, byKind.get("No promo"), byKind));
         return out;
     }
@@ -110,7 +114,8 @@ public class PromoReportController {
         if (code == null || code.isBlank()) return "No promo";
         if (ruleKey != null && ruleKey.startsWith("ENGINE:")) return "AI offer";
         if (ruleKey != null && ruleKey.startsWith("W:")) return "Welcome offer";
-        if ("PROMOBOT".equals(source)) return "Promobot";
+        // Promobot's reminders now carry the AI's offer; its older fixed-rule codes count here too.
+        if ("PROMOBOT".equals(source)) return "AI offer";
         return "Promo code";
     }
 

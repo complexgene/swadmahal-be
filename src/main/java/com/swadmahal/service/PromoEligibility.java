@@ -27,41 +27,55 @@ public class PromoEligibility {
     private final PromoCodeRepository promoRepo;
     private final OrderRepository orderRepo;
     private final JdbcTemplate jdbc;
-    private final DineInFloor floor;
+    private final ProfitFloor floor;
 
-    /** ₹ the code saves on this cart after the dine-in floor (0 = can't be used here). */
-    public double flooredSavings(PromoCode p, double total, double deliveryCharge, Map<String, Double> outletTotals) {
-        double raw = savings(p, total, deliveryCharge, outletTotals);
-        return Math.max(0, Math.min(raw, allowance(p, total, outletTotals)));
-    }
-
-    /** ₹ of discount this cart can carry under the dine-in floor (+∞ when the floor is off). */
-    public double allowance(double total, Map<String, Double> outletTotals) {
-        return floor.allowance(total, outletTotals);
-    }
-
-    /** As above, for a specific code: launch / welcome codes aren't held to the floor. */
-    public double allowance(PromoCode p, double total, Map<String, Double> outletTotals) {
-        if (p != null && Boolean.TRUE.equals(p.getFloorExempt())) return Double.POSITIVE_INFINITY;
-        return allowance(total, outletTotals);
-    }
-
-    public static final String FLOOR_MESSAGE =
-            " can't be used on this order — these items are already at our lowest online price";
-
-    /** Why the floor refuses [p] here, naming the outlets whose items leave no room. */
-    public String floorMessage(PromoCode p, Map<String, Double> outletTotals) {
-        Map<String, Double> room = floor.roomPct();
-        List<String> names = new ArrayList<>();
-        if (outletTotals != null) {
-            outletTotals.forEach((id, v) -> {
-                if (v != null && v > 0 && room.getOrDefault(id, 0.0) <= 0) names.add(outletName(id));
-            });
+    /**
+     * What a code is checked against: the food total, ₹ per outlet, the
+     * delivery charge before any waiver, and — when known (checkout, newer
+     * apps' cart preview) — the cart lines and the road distance, which make
+     * the profit floor exact.
+     */
+    public record Cart(double total, Map<String, Double> outletTotals, double deliveryCharge,
+                       List<ProfitFloor.Line> lines, Double distanceKm) {
+        public static Cart of(double total, Map<String, Double> outletTotals, double deliveryCharge) {
+            return new Cart(total, outletTotals, deliveryCharge, null, null);
         }
-        if (names.isEmpty() || names.size() == outletTotals.size()) return p.getCode() + FLOOR_MESSAGE;
-        return p.getCode() + " can't be used with " + String.join(" or ", names)
-                + " items in your cart — they're already at our lowest online price";
     }
+
+    /** ₹ the code saves on this cart after the profit floor (0 = can't be used here). */
+    public double flooredSavings(PromoCode p, Cart c) {
+        double raw = savings(p, c.total(), c.deliveryCharge(), c.outletTotals());
+        return Math.max(0, Math.min(raw, Math.floor(allowance(c))));
+    }
+
+    /**
+     * ₹ of discount (incl. waived delivery) this cart can carry and still
+     * make the minimum profit (see ProfitFloor). Every code is held to it —
+     * welcome, launch and staff codes too.
+     */
+    public double allowance(Cart c) {
+        if (c.lines() != null && !c.lines().isEmpty()) return floor.allowance(c.lines(), c.distanceKm(), c.deliveryCharge());
+        return floor.estimate(c.total(), c.outletTotals(), c.deliveryCharge());
+    }
+
+    public double allowance(PromoCode p, Cart c) {
+        return allowance(c);
+    }
+
+    /** Why the floor refuses [p] here: how much more to add, or that these items can't carry it. */
+    public String floorMessage(PromoCode p, Cart c) {
+        double need = savings(p, c.total(), c.deliveryCharge(), c.outletTotals()) - allowance(c);
+        Map<String, Double> ratio = floor.marginRatio();
+        String outlet = p.getOutletId() != null ? p.getOutletId() : OutletBrandService.DEFAULT_OUTLET;
+        double r = ratio.getOrDefault(outlet, 0.0);
+        if (need > 0 && r > 0.05) {
+            double more = Math.ceil(need / r / 10.0) * 10; // round up to ₹10
+            if (more <= 1000) return "Add ₹" + String.format("%.0f", more) + " more to use " + p.getCode();
+        }
+        return p.getCode() + FLOOR_MESSAGE;
+    }
+
+    public static final String FLOOR_MESSAGE = " can't be used on this order — these items are already at our lowest price";
 
     /**
      * The part of the cart a code counts: the whole cart, or for an
@@ -144,15 +158,11 @@ public class PromoEligibility {
     }
 
     /** The code that saves this customer the most on this cart, or null. */
-    public PromoCode best(String phone, double subtotal, double deliveryCharge) {
-        return best(phone, subtotal, deliveryCharge, null);
-    }
-
-    public PromoCode best(String phone, double total, double deliveryCharge, Map<String, Double> outletTotals) {
+    public PromoCode best(String phone, Cart c) {
         return candidates(phone).stream()
-                .filter(p -> reject(p, phone, total, outletTotals) == null)
-                .filter(p -> flooredSavings(p, total, deliveryCharge, outletTotals) > 0)
-                .max(Comparator.comparingDouble((PromoCode p) -> flooredSavings(p, total, deliveryCharge, outletTotals))
+                .filter(p -> reject(p, phone, c.total(), c.outletTotals()) == null)
+                .filter(p -> flooredSavings(p, c) > 0)
+                .max(Comparator.comparingDouble((PromoCode p) -> flooredSavings(p, c))
                         .thenComparing(p -> p.getPhone() != null)) // a tie goes to the personal offer
                 .orElse(null);
     }
@@ -165,6 +175,14 @@ public class PromoEligibility {
         // Flat offer: 100% up to ₹cap with a minimum above cap = "₹cap OFF".
         if (p.getDiscountPercent() != null && p.getDiscountPercent() >= 100) return "₹" + p.getCapRupees() + " OFF";
         return p.getDiscountPercent() + "% OFF up to ₹" + p.getCapRupees();
+    }
+
+    /** "₹59 off above ₹199" / "20% off up to ₹80 above ₹399" — for notifications. */
+    public static String describe(PromoCode p) {
+        String above = p.getMinOrderValue() > 0 ? " above ₹" + p.getMinOrderValue() : "";
+        if (Boolean.TRUE.equals(p.getFreeDelivery())) return "free delivery" + above;
+        if (p.getDiscountPercent() != null && p.getDiscountPercent() >= 100) return "₹" + p.getCapRupees() + " off" + above;
+        return p.getDiscountPercent() + "% off up to ₹" + p.getCapRupees() + above;
     }
 
     /**

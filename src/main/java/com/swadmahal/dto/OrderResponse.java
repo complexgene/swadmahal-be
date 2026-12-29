@@ -29,6 +29,7 @@ public class OrderResponse {
     private Double referralDiscount;
     private Integer pointsRedeemed;
     private Double deliveryChargeWaived;
+    private Double longDistanceFee;
     private Double packingCharge;
     private Double platformFee;
     /** What the customer pays: orderAmount + deliveryCharge + packingCharge + platformFee. */
@@ -121,6 +122,7 @@ public class OrderResponse {
         res.setReferralDiscount(referral > 0 ? round(referral) : null);
         res.setPointsRedeemed(points > 0 ? points : null);
         res.setDeliveryChargeWaived(order.getDeliveryChargeWaived());
+        res.setLongDistanceFee(order.getLongDistanceFee());
         res.setPackingCharge(order.getPackingCharge());
         res.setPlatformFee(order.getPlatformFee());
         res.setTotalPayable(round(amount

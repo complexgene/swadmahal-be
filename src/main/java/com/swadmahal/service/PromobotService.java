@@ -28,8 +28,11 @@ import java.util.*;
  *   LAPSED       — ordered before, nothing in 14–60 days: daily at the rule's time
  *   SECOND_ORDER — ordered exactly once, 3–30 days ago: daily at the rule's time
  *
- * Each offer is a PromoCode tied to one phone, one use, with an expiry; the
- * customer app applies the best code automatically, so nobody has to type it.
+ * The offer itself is the AI's (PromoEngineService / promo brain): the same
+ * personal code the customer sees on the outlet card today, sized so the
+ * order still makes the minimum profit (ProfitFloor). Promobot only decides
+ * WHO gets reminded and WHEN; rules no longer carry their own discount.
+ * No AI offer for someone → no reminder.
  * Guards: off until switched on; at most one offer per customer every
  * cooldown days; nobody who already ordered today; stops issuing once this
  * week's Promobot discounts reach the weekly budget. Only logged-in
@@ -52,6 +55,7 @@ public class PromobotService {
     private final NotificationTrackingService tracking;
     private final MealNudgeService nudges;
     private final OfferBudget budget;
+    private final PromoEngineService engine;
 
     public record Rule(String key, String label, String description, boolean enabled, int discountPercent,
                        int capRupees, int minOrder, int validHours, String sendAt, String title, String body) {}
@@ -88,6 +92,15 @@ public class PromobotService {
                   rule_key VARCHAR(20) NOT NULL,
                   day DATE NOT NULL,
                   PRIMARY KEY (rule_key, day)
+                )""" + coll);
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS promobot_sends (
+                  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                  phone VARCHAR(15) NOT NULL,
+                  rule_key VARCHAR(20) NOT NULL,
+                  code VARCHAR(30) NOT NULL,
+                  sent_at DATETIME NOT NULL,
+                  KEY ix_phone (phone, sent_at)
                 )""" + coll);
         jdbc.update("INSERT IGNORE INTO promobot_settings (id) VALUES (1)");
         // Offer budget as % of gross sales (weekly_budget is now the minimum).
@@ -156,10 +169,6 @@ public class PromobotService {
     public void updateRule(String key, Map<String, Object> body) {
         rule(key);
         if (body.get("enabled") instanceof Boolean b) jdbc.update("UPDATE promobot_rules SET enabled = ? WHERE rule_key = ?", b, key);
-        setInt(key, body, "discountPercent", "discount_percent", 1, 90);
-        setInt(key, body, "capRupees", "cap_rupees", 1, 1000);
-        setInt(key, body, "minOrder", "min_order", 0, 5000);
-        setInt(key, body, "validHours", "valid_hours", 1, 168);
         if (body.containsKey("sendAt") && !"CART_LEFT".equals(key)) {
             String t = String.valueOf(body.get("sendAt"));
             if (!t.matches("([01]\\d|2[0-3]):[0-5]\\d")) throw new IllegalArgumentException("Time as HH:MM, e.g. 18:00");
@@ -219,13 +228,16 @@ public class PromobotService {
         Map<String, String> names = nudges.names(targets);
         long sendId = tracking.newSend("PROMOBOT", r.key(), r.title(), r.body());
         List<NotificationTrackingService.Recipient> sent = new ArrayList<>();
+        int offered = 0;
         for (String phone : targets) {
             PromoCode code = issue(phone, r);
+            if (code == null) continue; // the AI has no offer for them today
+            offered++;
             if (push(code, r, names.get(phone), sendId)) sent.add(new NotificationTrackingService.Recipient(phone, phone, null));
         }
         tracking.addRecipients(sendId, sent);
-        log.info("[Promobot] {} → {} offers ({} delivered)", r.key(), targets.size(), sent.size());
-        return targets.size();
+        log.info("[Promobot] {} → {} of {} had an AI offer ({} delivered)", r.key(), offered, targets.size(), sent.size());
+        return offered;
     }
 
     /** Logged-in phones (with notifications on) that this rule fits right now. */
@@ -271,48 +283,35 @@ public class PromobotService {
     private Set<String> excluded(int cooldownDays) {
         Set<String> out = new HashSet<>(jdbc.queryForList(
                 "SELECT DISTINCT mobile_number FROM orders WHERE DATE(order_date) = CURDATE()", String.class));
-        out.addAll(jdbc.queryForList("SELECT DISTINCT phone FROM promo_codes WHERE source = ? AND created_at >= ? AND (rule_key IS NULL OR rule_key NOT LIKE 'ENGINE:%')",
-                String.class, SOURCE, Timestamp.valueOf(LocalDateTime.now(IST).minusDays(cooldownDays))));
+        Timestamp since = Timestamp.valueOf(LocalDateTime.now(IST).minusDays(cooldownDays));
+        out.addAll(jdbc.queryForList("SELECT DISTINCT phone FROM promobot_sends WHERE sent_at >= ?", String.class, since));
+        out.addAll(jdbc.queryForList("SELECT DISTINCT phone FROM promo_codes WHERE source = ? AND created_at >= ? " + NOT_ENGINE,
+                String.class, SOURCE, since)); // reminders sent before they carried AI offers
         return out;
     }
 
+    /** The AI's offer for this customer today, logged as sent by this rule; null if there's none. */
     PromoCode issue(String phone, Rule r) {
-        PromoCode p = new PromoCode();
-        String code;
-        do {
-            code = codeName(r, RANDOM);
-        } while (promoRepo.existsByCodeIgnoreCase(code));
-        p.setCode(code);
-        p.setDiscountPercent(r.discountPercent());
-        p.setCapRupees(r.capRupees());
-        p.setMinOrderValue(r.minOrder());
-        p.setFirstOrderOnly(false);
-        p.setFreeDelivery(false);
-        p.setActive(true);
-        p.setPhone(phone);
-        p.setMaxUses(1);
-        p.setExpiresAt(LocalDateTime.now(IST).plusHours(r.validHours()).withSecond(0).withNano(0));
-        p.setSource(SOURCE);
-        p.setRuleKey(r.key());
-        return promoRepo.save(p);
-    }
-
-    /** Says the deal, like Zomato's: PB20UPTO60-K7Q (or PB20OFF-K7Q with no cap); the suffix keeps it unique. */
-    static String codeName(Rule r, java.util.Random random) {
-        StringBuilder b = new StringBuilder("PB").append(r.discountPercent());
-        b.append(r.capRupees() > 0 ? "UPTO" + r.capRupees() : "OFF").append('-');
-        for (int i = 0; i < 3; i++) b.append(CODE_CHARS.charAt(random.nextInt(CODE_CHARS.length())));
-        return b.toString();
+        PromoCode p = engine.reminderOffer(phone);
+        if (p == null) return null;
+        jdbc.update("INSERT INTO promobot_sends (phone, rule_key, code, sent_at) VALUES (?,?,?,?)",
+                phone, r.key(), p.getCode(), Timestamp.valueOf(LocalDateTime.now(IST)));
+        return p;
     }
 
     private boolean push(PromoCode code, Rule r, String name, long sendId) {
-        return fcm.pushToCustomer(code.getPhone(), fill(r.title(), code, name), fill(r.body(), code, name),
+        String outlet = engine.outletName(code.getOutletId());
+        return fcm.pushToCustomer(code.getPhone(), fill(r.title(), code, name, outlet), fill(r.body(), code, name, outlet),
                 NotificationTrackingService.data(sendId));
     }
 
-    /** {offer} {until} {code} {min}, then {name} as in meal nudges. */
-    static String fill(String text, PromoCode c, String name) {
-        String t = text.replace("{offer}", c.getDiscountPercent() + "% off up to ₹" + c.getCapRupees())
+    /** {offer} {until} {code} {min} {outlet}, then {name} as in meal nudges. */
+    static String fill(String text, PromoCode c, String name, String outlet) {
+        // "Missing Swadmahal?" reads right for whichever outlet the offer is at.
+        if (outlet != null && !text.contains("{outlet}")) text = text.replace("Swadmahal", outlet);
+        String t = text.replace("{offer}", PromoEligibility.describe(c)
+                        + (c.getOutletId() != null && outlet != null ? " at " + outlet : ""))
+                .replace("{outlet}", outlet == null ? "Swadmahal" : outlet)
                 .replace("{until}", until(c.getExpiresAt(), LocalDateTime.now(IST)))
                 .replace("{code}", c.getCode())
                 .replace("{min}", "₹" + c.getMinOrderValue());
@@ -332,6 +331,10 @@ public class PromobotService {
         Rule r = rule(key);
         if (phone == null || !phone.matches("[6-9]\\d{9}")) throw new IllegalArgumentException("Enter a 10-digit mobile number");
         PromoCode code = issue(phone, r);
+        if (code == null) {
+            throw new IllegalArgumentException("The AI has no offer for that number today — AI offers are off, the offer "
+                    + "budget is used up, or no outlet's orders can carry a discount and still make the minimum profit");
+        }
         long sendId = tracking.newSend("TEST", key, r.title(), r.body());
         boolean ok = push(code, r, nudges.names(List.of(phone)).get(phone), sendId);
         if (!ok) throw new IllegalArgumentException("No app with notifications on for that number — code " + code.getCode() + " still works");
@@ -358,28 +361,28 @@ public class PromobotService {
         Map<String, Map<String, Number>> out = new LinkedHashMap<>();
         Timestamp from = Timestamp.valueOf(LocalDateTime.now(IST).minusDays(days));
         for (Rule r : rules()) out.put(r.key(), new LinkedHashMap<>(Map.of("sent", 0, "used", 0, "discount", 0, "sales", 0)));
-        jdbc.query("SELECT rule_key, COUNT(*) FROM promo_codes WHERE source = ? AND created_at >= ? " + NOT_ENGINE + " GROUP BY rule_key",
-                rs -> { out.computeIfAbsent(rs.getString(1), k -> new LinkedHashMap<>()).put("sent", rs.getInt(2)); },
-                SOURCE, from);
+        jdbc.query("SELECT rule_key, COUNT(*) FROM promobot_sends WHERE sent_at >= ? GROUP BY rule_key",
+                rs -> { out.computeIfAbsent(rs.getString(1), k -> new LinkedHashMap<>()).put("sent", rs.getInt(2)); }, from);
         jdbc.query("""
-                SELECT p.rule_key, COUNT(*), COALESCE(SUM(o.promo_discount), 0), COALESCE(SUM(o.order_amount), 0)
-                FROM orders o JOIN promo_codes p ON p.code = o.promo_code
-                WHERE p.source = ? AND p.created_at >= ? AND o.order_status <> 'CANCELLED'
-                  AND p.rule_key NOT LIKE 'ENGINE:%' AND p.rule_key NOT LIKE 'W:%' GROUP BY p.rule_key""", rs -> {
+                SELECT s.rule_key, COUNT(*), COALESCE(SUM(o.promo_discount), 0), COALESCE(SUM(o.order_amount), 0)
+                FROM promobot_sends s JOIN orders o ON o.promo_code = s.code
+                WHERE s.sent_at >= ? AND o.order_status <> 'CANCELLED' AND o.order_date >= s.sent_at
+                GROUP BY s.rule_key""", rs -> {
             Map<String, Number> m = out.computeIfAbsent(rs.getString(1), k -> new LinkedHashMap<>());
             m.put("used", rs.getInt(2));
             m.put("discount", Math.round(rs.getDouble(3)));
             m.put("sales", Math.round(rs.getDouble(4)));
-        }, SOURCE, from);
+        }, from);
         return out;
     }
 
     /** Latest offers, newest first: code, who, rule, when, expiry, and the order that used it. */
     public List<Map<String, Object>> recent(int limit) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT p.code, p.phone, p.rule_key, p.created_at, p.expires_at,
-                       (SELECT o.order_id FROM orders o WHERE o.promo_code = p.code AND o.order_status <> 'CANCELLED' LIMIT 1) order_id
-                FROM promo_codes p WHERE p.source = ? ORDER BY p.created_at DESC LIMIT ?""", SOURCE, limit);
+                SELECT s.code, s.phone, s.rule_key, s.sent_at created_at, p.expires_at,
+                       (SELECT o.order_id FROM orders o WHERE o.promo_code = s.code AND o.order_status <> 'CANCELLED' LIMIT 1) order_id
+                FROM promobot_sends s LEFT JOIN promo_codes p ON p.code = s.code
+                ORDER BY s.sent_at DESC LIMIT ?""", limit);
         Map<String, String> names = nudges.names(rows.stream().map(r -> (String) r.get("phone")).toList());
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> r : rows) {

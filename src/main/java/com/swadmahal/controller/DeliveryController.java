@@ -29,6 +29,8 @@ public class DeliveryController {
     private final DeliveryChargeService deliveryChargeService;
     private final CustomerJwtService customerJwtService;
     private final PlaceNameService placeNameService;
+    private final com.swadmahal.service.ProfitFloor profitFloor;
+    private final com.swadmahal.service.MenuService menuService;
 
     @GetMapping("/quote")
     public ResponseEntity<DeliveryChargeService.Quote> quote(
@@ -89,5 +91,28 @@ public class DeliveryController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
+    }
+
+    /**
+     * POST /v1/delivery/long-distance-fee {items:[{productId, quantity}], distanceKm, deliveryCharge}
+     * → {fee, addToWaive}. A small basket from far away that wouldn't cover
+     * its food and rider cost pays this on top of delivery; adding
+     * ₹addToWaive more food removes it. Checkout charges the same amount.
+     */
+    @PostMapping("/long-distance-fee")
+    public Map<String, Object> longDistanceFee(@RequestBody Map<String, Object> body) {
+        Double km = body.get("distanceKm") instanceof Number n ? n.doubleValue() : null;
+        double charge = body.get("deliveryCharge") instanceof Number n ? n.doubleValue() : 0.0;
+        java.util.List<com.swadmahal.service.ProfitFloor.Line> lines = new java.util.ArrayList<>();
+        if (body.get("items") instanceof java.util.List<?> list) {
+            for (Object o : list) {
+                if (!(o instanceof Map<?, ?> m) || m.get("productId") == null || !(m.get("quantity") instanceof Number q)) continue;
+                String id = m.get("productId").toString();
+                Integer price = menuService.effectivePrice(id, true);
+                if (price != null && q.intValue() > 0) lines.add(new com.swadmahal.service.ProfitFloor.Line(id, q.intValue(), price));
+            }
+        }
+        int fee = km == null ? 0 : profitFloor.extraCharge(lines, km, charge);
+        return Map.of("fee", fee, "addToWaive", profitFloor.addToWaive(lines, fee));
     }
 }

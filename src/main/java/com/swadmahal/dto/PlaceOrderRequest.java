@@ -18,6 +18,8 @@ public class PlaceOrderRequest {
     private List<Long> freebieIds;
     /** Invite points the customer wants to spend (needs their login token). */
     private Integer pointsToRedeem;
+    /** Sent by apps that show the long-distance fee in the cart; older apps aren't charged it. */
+    private Boolean showsLongDistanceFee;
 
     // Present only when paymentMethod = "Razorpay" — verified server-side
     // against razorpay.key-secret before the order is persisted.

@@ -125,6 +125,10 @@ public class Order {
     @Column(name = "delivery_charge_waived")
     private Double deliveryChargeWaived;
 
+    /** Part of deliveryCharge that's the long-distance fee (small, far orders that would lose money). */
+    @Column(name = "long_distance_fee")
+    private Double longDistanceFee;
+
     /** Straight-line km from the outlet to the delivery address, rounded to 0.1. */
     @Column(name = "delivery_distance_km")
     private Double deliveryDistanceKm;

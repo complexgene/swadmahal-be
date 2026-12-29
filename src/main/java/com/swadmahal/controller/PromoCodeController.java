@@ -29,6 +29,7 @@ public class PromoCodeController {
     private final PromoEligibility eligibility;
     private final CustomerJwtService customerJwtService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final com.swadmahal.service.MenuService menuService;
 
     private String phone(String authorization) {
         return authorization != null && authorization.startsWith("Bearer ")
@@ -67,25 +68,46 @@ public class PromoCodeController {
         String phone = phone(authorization);
         if (phone == null && body.get("mobileNumber") != null) phone = body.get("mobileNumber").toString();
         double cartTotal = body.get("cartTotal") instanceof Number n ? n.doubleValue() : 0.0;
-        double delivery = body.get("deliveryCharge") instanceof Number n ? n.doubleValue() : 0.0;
-        Map<String, Double> outletTotals = outletTotals(body);
+        PromoEligibility.Cart cart = cart(body, cartTotal);
         String authed = phone(authorization);
         final String who = phone;
         PromoCode best = eligibility.candidates(phone).stream()
                 .filter(p -> p.getPhone() == null || p.getPhone().equals(authed)) // personal: own login only
-                .filter(p -> eligibility.reject(p, who, cartTotal, outletTotals) == null)
-                .filter(p -> eligibility.flooredSavings(p, cartTotal, delivery, outletTotals) > 0)
-                .max(java.util.Comparator.comparingDouble((PromoCode p) -> eligibility.flooredSavings(p, cartTotal, delivery, outletTotals))
+                .filter(p -> eligibility.reject(p, who, cartTotal, cart.outletTotals()) == null)
+                .filter(p -> eligibility.flooredSavings(p, cart) > 0)
+                .max(java.util.Comparator.comparingDouble((PromoCode p) -> eligibility.flooredSavings(p, cart))
                         .thenComparing(p -> p.getPhone() != null))
                 .orElse(null);
         if (best == null) return ResponseEntity.ok(Map.of("valid", false));
-        Map<String, Object> out = new java.util.LinkedHashMap<>(applied(best, PromoEligibility.scoped(best, cartTotal, outletTotals),
-                eligibility.allowance(best, cartTotal, outletTotals), ""));
+        Map<String, Object> out = new java.util.LinkedHashMap<>(applied(best, PromoEligibility.scoped(best, cartTotal, cart.outletTotals()),
+                eligibility.allowance(best, cart), ""));
         out.put("personal", best.getPhone() != null);
         out.put("expiresAt", best.getExpiresAt() == null ? null : best.getExpiresAt().toString());
         out.put("headline", PromoEligibility.headline(best));
         out.put("outletId", best.getOutletId());
         return ResponseEntity.ok(out);
+    }
+
+    /**
+     * The cart a preview is checked against. Newer apps also send
+     * "items": [{productId, quantity}] and "distanceKm" so the profit floor
+     * matches checkout exactly; prices always come from the menu, never the app.
+     */
+    PromoEligibility.Cart cart(Map<String, Object> body, double cartTotal) {
+        double delivery = body.get("deliveryCharge") instanceof Number n ? n.doubleValue() : 0.0;
+        Double km = body.get("distanceKm") instanceof Number n && n.doubleValue() >= 0 ? n.doubleValue() : null;
+        List<com.swadmahal.service.ProfitFloor.Line> lines = null;
+        if (body.get("items") instanceof List<?> list && !list.isEmpty()) {
+            lines = new java.util.ArrayList<>();
+            for (Object o : list) {
+                if (!(o instanceof Map<?, ?> m) || m.get("productId") == null || !(m.get("quantity") instanceof Number q)) continue;
+                String id = m.get("productId").toString();
+                Integer price = menuService.effectivePrice(id, true);
+                if (price != null && q.intValue() > 0) lines.add(new com.swadmahal.service.ProfitFloor.Line(id, q.intValue(), price));
+            }
+            if (lines.isEmpty()) lines = null;
+        }
+        return new PromoEligibility.Cart(cartTotal, outletTotals(body), delivery, lines, km);
     }
 
     /** {"outletTotals": {"oye-tandoors": 240, ...}} → map, or null when the app doesn't send it. */
@@ -100,7 +122,7 @@ public class PromoCodeController {
     }
 
     /** The /validate reply for a code that applies. */
-    /** [allowance] = ₹ the dine-in floor lets this cart give (see DineInFloor). */
+    /** [allowance] = ₹ the profit floor lets this cart give (see ProfitFloor). */
     static Map<String, Object> applied(PromoCode promo, double cartTotal, double allowance, String floorMessage) {
         String refused = floorMessage == null || floorMessage.isBlank() ? promo.getCode() + PromoEligibility.FLOOR_MESSAGE : floorMessage;
         if (Boolean.TRUE.equals(promo.getFreeDelivery())) {
@@ -147,7 +169,7 @@ public class PromoCodeController {
      *          "capRupees": 0 (0 = waive the whole delivery charge) }
      * Flat ₹ off: { "code": "SAVE59OF199", "flatRupees": 59, "minOrderValue": 199 }
      * Optional: "outletId": "yum-veg" (only that outlet's items count; null = any outlet),
-     *           "floorExempt": true (give the full amount even below dine-in prices).
+     *           "floorExempt": kept for old apps; every code is now held to the profit floor (ProfitFloor).
      */
     @PostMapping
     public ResponseEntity<?> create(@RequestBody Map<String, Object> body) {
@@ -258,10 +280,10 @@ public class PromoCodeController {
         if (promo != null && promo.getPhone() != null && !promo.getPhone().equals(phone(authorization))) {
             promo = null; // someone else's personal code
         }
-        Map<String, Double> outletTotals = outletTotals(body);
-        String why = eligibility.reject(promo, mobileNumber, cartTotal, outletTotals);
+        PromoEligibility.Cart cart = cart(body, cartTotal);
+        String why = eligibility.reject(promo, mobileNumber, cartTotal, cart.outletTotals());
         if (why != null) return ResponseEntity.ok(Map.of("valid", false, "message", why));
-        return ResponseEntity.ok(applied(promo, PromoEligibility.scoped(promo, cartTotal, outletTotals),
-                eligibility.allowance(promo, cartTotal, outletTotals), eligibility.floorMessage(promo, outletTotals)));
+        return ResponseEntity.ok(applied(promo, PromoEligibility.scoped(promo, cartTotal, cart.outletTotals()),
+                eligibility.allowance(promo, cart), eligibility.floorMessage(promo, cart)));
     }
 }

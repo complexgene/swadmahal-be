@@ -32,6 +32,7 @@ public class PromoEngineService {
     private final PromoEligibility eligibility;
     private final PromoCodeRepository promoRepo;
     private final OutletBrandService outlets;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     /** outletId → offer (same shape as /promo-codes/for-me rows, plus "ai"). */
     public Map<String, Map<String, Object>> outletOffers(String phone) {
@@ -75,6 +76,46 @@ public class PromoEngineService {
                     .ifPresent(f -> out.put(id, f));
         }
         return out;
+    }
+
+    /**
+     * The AI's offer for a Promobot reminder (cart left, lapsed, second
+     * order): today's personal code at the outlet this customer last ordered
+     * from, else their best one today. Null when the AI has nothing for them
+     * (AI offers off, budget used, or no outlet's orders can carry a discount).
+     */
+    public PromoCode reminderOffer(String phone) {
+        List<String> ids = outlets.active().stream().map(OutletBrandService.Outlet::id).toList();
+        Map<String, Object> decided = brain.decide(phone, ids);
+        if (decided == null || !(decided.get("offers") instanceof List<?> list)) return null;
+        List<PromoCode> codes = new ArrayList<>();
+        for (Object o : list) {
+            if (!(o instanceof Map<?, ?> m) || "NONE".equals(m.get("kind"))) continue;
+            PromoCode code = codeFor(phone, m);
+            if (code != null && eligibility.reject(code, phone, Double.MAX_VALUE / 4,
+                    Map.of(code.getOutletId(), Double.MAX_VALUE / 4)) == null) codes.add(code);
+        }
+        if (codes.isEmpty()) return null;
+        String last = lastOutlet(phone);
+        return codes.stream().filter(c -> c.getOutletId().equals(last)).findFirst()
+                .orElseGet(() -> codes.stream().max(java.util.Comparator.comparingInt(PromoCode::getCapRupees)).get());
+    }
+
+    private String lastOutlet(String phone) {
+        try {
+            List<String> r = jdbc.queryForList("""
+                    SELECT COALESCE(oi.outlet_id, 'swadmahal') FROM orders o JOIN order_items oi ON oi.order_id = o.order_id
+                    WHERE o.mobile_number = ? AND o.order_status <> 'CANCELLED' ORDER BY o.order_date DESC LIMIT 1""",
+                    String.class, phone);
+            return r.isEmpty() ? null : r.get(0);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public String outletName(String id) {
+        return outlets.active().stream().filter(o -> o.id().equals(id)).map(OutletBrandService.Outlet::name)
+                .findFirst().orElse("Swadmahal");
     }
 
     private volatile Map<String, Object[]> welcomeCache = new java.util.concurrent.ConcurrentHashMap<>();
@@ -148,11 +189,11 @@ public class PromoEngineService {
         return promoRepo.save(p);
     }
 
-    /** Only advertise a code on an outlet's card if the dine-in floor lets it
+    /** Only advertise a code on an outlet's card if the profit floor lets it
      *  give something on a minimum-size order from that outlet. */
     private boolean fitsFloor(String outletId, Map<String, Object> offer) {
         double min = Math.max(offer.get("minOrderValue") instanceof Number n ? n.doubleValue() : 0, 199);
-        return eligibility.allowance(min, Map.of(outletId, min)) > 0;
+        return eligibility.allowance(PromoEligibility.Cart.of(min, Map.of(outletId, min), 0)) > 0;
     }
 
     /** The personal code for one AI decision — made once, then reused all day. */
@@ -166,7 +207,7 @@ public class PromoEngineService {
         PromoCode p = new PromoCode();
         String code;
         do {
-            code = codeName(outletId, fd, percent, cap, RANDOM);
+            code = codeName(outletId, fd, percent, cap, min, RANDOM);
         } while (promoRepo.existsByCodeIgnoreCase(code));
         p.setCode(code);
         p.setDiscountPercent(fd ? 0 : percent);
@@ -185,13 +226,12 @@ public class PromoEngineService {
         return promoRepo.save(p);
     }
 
-    /** OYE20UPTO60-K7Q, YUM50OFF-K7Q, SWDFREEDEL-K7Q: outlet, then the deal; suffix keeps it unique. */
-    static String codeName(String outletId, boolean freeDelivery, int percent, int cap, Random random) {
-        String prefix = outletId.replaceAll("[^A-Za-z]", "").toUpperCase();
-        prefix = "SWADMAHAL".equals(prefix) ? "SWD" : prefix.substring(0, Math.min(3, prefix.length()));
-        StringBuilder b = new StringBuilder(prefix);
-        // A flat offer (₹cap off, stored as 100% up to ₹cap) reads OYE50OFF.
-        b.append(freeDelivery ? "FREEDEL" : percent >= 100 ? cap + "OFF" : percent + (cap > 0 ? "UPTO" + cap : "OFF")).append('-');
+    /** GET59OFF199-K7Q (₹59 off above ₹199), GET20UPTO80-K7Q (20% up to ₹80), GETFREEDEL-K7Q; suffix keeps it unique. */
+    static String codeName(String outletId, boolean freeDelivery, int percent, int cap, int min, Random random) {
+        StringBuilder b = new StringBuilder("GET");
+        // A flat offer (₹cap off, stored as 100% up to ₹cap) reads GET59OFF199.
+        b.append(freeDelivery ? "FREEDEL" : percent >= 100 ? cap + "OFF" + (min > 0 ? String.valueOf(min) : "")
+                : percent + (cap > 0 ? "UPTO" + cap : "OFF")).append('-');
         for (int i = 0; i < 3; i++) b.append(CODE_CHARS.charAt(random.nextInt(CODE_CHARS.length())));
         return b.toString();
     }

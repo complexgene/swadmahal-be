@@ -41,6 +41,7 @@ public class OrderService {
     private final MenuItemRepository menuItemRepo;
     private final PromoCodeRepository promoCodeRepo;
     private final PromoEligibility promoEligibility;
+    private final ProfitFloor profitFloor;
     private final ReferralService referralService;
     private final RestTemplate restTemplate;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
@@ -193,6 +194,21 @@ public class OrderService {
             }
         }
 
+        // Long-distance fee: a small basket from far away that can't make the
+        // minimum profit even at full price pays a bit more delivery instead
+        // (only apps that show it in the cart; the rider's pay is unchanged).
+        if (!isDineIn && Boolean.TRUE.equals(request.getShowsLongDistanceFee()) && order.getDeliveryDistanceKm() != null) {
+            List<ProfitFloor.Line> feeLines = items.stream()
+                    .map(it -> new ProfitFloor.Line(it.getProductId(), it.getQuantity(), it.getUnitPrice())).toList();
+            double charge = order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0;
+            int fee = profitFloor.extraCharge(feeLines, order.getDeliveryDistanceKm(), charge);
+            if (fee > 0) {
+                order.setDeliveryCharge(charge + fee);
+                order.setLongDistanceFee((double) fee);
+                log.info("Order {} long-distance fee ₹{}", orderId, fee);
+            }
+        }
+
         // Promo code discount — validated and applied server-side so it can't
         // be spoofed by the client. ONLINE (delivery) orders only; a
         // firstOrderOnly code additionally requires the mobile number to have
@@ -213,9 +229,14 @@ public class OrderService {
                     .filter(promo -> promoEligibility.reject(promo, order.getMobileNumber(), serverTotal, outletTotals) == null)
                     .filter(promo -> promo.getPhone() == null || promo.getPhone().equals(authenticatedPhone))
                     .orElse(null);
-            // Dine-in floor: the code may give at most what keeps this order at
-            // or above the dine-in price of its items after delivery costs.
-            double allowance = appliedPromo == null ? 0 : Math.max(0, promoEligibility.allowance(appliedPromo, serverTotal, outletTotals));
+            // Profit floor: the code may give at most what keeps this order at
+            // ₹30+ profit after food cost and the rider pay the delivery charge
+            // doesn't cover — exact here: real items and road distance.
+            List<ProfitFloor.Line> lines = items.stream()
+                    .map(it -> new ProfitFloor.Line(it.getProductId(), it.getQuantity(), it.getUnitPrice())).toList();
+            PromoEligibility.Cart cart = new PromoEligibility.Cart(serverTotal, outletTotals,
+                    order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0, lines, order.getDeliveryDistanceKm());
+            double allowance = appliedPromo == null ? 0 : Math.max(0, promoEligibility.allowance(appliedPromo, cart));
             if (appliedPromo != null && allowance <= 0) appliedPromo = null;
             if (appliedPromo != null) {
                 if (Boolean.TRUE.equals(appliedPromo.getFreeDelivery())) {
