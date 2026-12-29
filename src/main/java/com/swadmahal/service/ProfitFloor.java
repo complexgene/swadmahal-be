@@ -18,9 +18,14 @@ import java.util.Map;
  *
  *   profit = Σ (price paid − item cost) × qty − discount − (rider pay − delivery charge paid)
  *
- * Item cost = the cost price set in the partner app; when there is none, the
- * item's dine-in price less {@code uncostedMargin} (₹10) — dine-in prices
- * already carry a profit, so that's a safe stand-in for the real cost.
+ * Item cost = the cost price set in the partner app; when there is none,
+ * {@code makingCostPct} (40%) of the item's dine-in price — the usual
+ * making cost of a dish.
+ *
+ * The discount (incl. waived delivery) is also capped at {@code maxDiscountPct}
+ * (40%) of the food's selling price less the delivery cost:
+ *
+ *   max discount = min(margin − delivery cost − minProfit, 40% × food − delivery cost)
  *
  * At checkout the cart's items and the customer's road distance are known, so
  * the floor is exact. The cart preview of an older app only sends ₹ per
@@ -33,7 +38,8 @@ import java.util.Map;
 public class ProfitFloor {
 
     public static final int DEFAULT_MIN_PROFIT = 30;
-    public static final int DEFAULT_UNCOSTED_MARGIN = 10;
+    public static final int DEFAULT_MAKING_COST_PCT = 40;
+    public static final int DEFAULT_MAX_DISCOUNT_PCT = 40;
     public static final int DEFAULT_FEE_MIN_PROFIT = 10;
 
     private final JdbcTemplate jdbc;
@@ -44,13 +50,15 @@ public class ProfitFloor {
 
     /**
      * minProfit: what an order must still make after a discount (₹30).
-     * uncostedMargin: ₹ an item's dine-in price is above its real cost when no cost price is set (₹10).
+     * makingCostPct: an item's cost when no cost price is set, as % of its dine-in price (40%).
      * feeMinProfit: an order that can't make this even at full price (small basket, far away)
      *   gets a long-distance fee that brings it up to this (₹10).
+     * maxDiscountPct: the discount never goes above this % of the food's price, less the delivery cost (40%).
      */
-    public record Settings(int minProfit, int uncostedMargin, int feeMinProfit) {
+    public record Settings(int minProfit, int makingCostPct, int feeMinProfit, int maxDiscountPct) {
         public Map<String, Object> toMap() {
-            return Map.of("minProfit", minProfit, "uncostedMargin", uncostedMargin, "feeMinProfit", feeMinProfit);
+            return Map.of("minProfit", minProfit, "makingCostPct", makingCostPct, "feeMinProfit", feeMinProfit,
+                    "maxDiscountPct", maxDiscountPct);
         }
     }
 
@@ -86,13 +94,15 @@ public class ProfitFloor {
             jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS fee_min_profit INT NOT NULL DEFAULT "
                     + DEFAULT_FEE_MIN_PROFIT);
             jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS ladder_enabled BOOLEAN NOT NULL DEFAULT TRUE");
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS making_cost_pct INT NOT NULL DEFAULT "
+                    + DEFAULT_MAKING_COST_PCT);
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS max_discount_pct INT NOT NULL DEFAULT "
+                    + DEFAULT_MAX_DISCOUNT_PCT);
             jdbc.execute("""
                     CREATE TABLE IF NOT EXISTS profit_floor_outlets (
                       outlet_id VARCHAR(32) PRIMARY KEY,
                       cost_like VARCHAR(32) NULL
                     ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci""");
-            // Yum Veg and Oye Tandoors are brands cooked in Swadmahal's kitchen.
-            jdbc.update("INSERT IGNORE INTO profit_floor_outlets VALUES ('yum-veg', 'swadmahal'), ('oye-tandoors', 'swadmahal')");
         } catch (Exception e) {
             log.warn("[ProfitFloor] could not create its table: {}", e.toString());
         }
@@ -104,17 +114,21 @@ public class ProfitFloor {
         Settings s = settingsCache;
         if (s != null && System.currentTimeMillis() - settingsAt < 60_000L) return s;
         try {
-            s = jdbc.queryForObject("SELECT min_profit, uncosted_margin, fee_min_profit FROM profit_floor_config WHERE id = 1",
-                    (rs, i) -> new Settings(rs.getInt(1), rs.getInt(2), rs.getInt(3)));
+            s = jdbc.queryForObject("SELECT min_profit, making_cost_pct, fee_min_profit, max_discount_pct FROM profit_floor_config WHERE id = 1",
+                    (rs, i) -> new Settings(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4)));
         } catch (Exception e) {
-            s = new Settings(DEFAULT_MIN_PROFIT, DEFAULT_UNCOSTED_MARGIN, DEFAULT_FEE_MIN_PROFIT);
+            s = new Settings(DEFAULT_MIN_PROFIT, DEFAULT_MAKING_COST_PCT, DEFAULT_FEE_MIN_PROFIT, DEFAULT_MAX_DISCOUNT_PCT);
         }
         settingsCache = s;
         settingsAt = System.currentTimeMillis();
         return s;
     }
 
-    public Settings updateSettings(Integer minProfit, Integer uncostedMargin, Integer feeMinProfit) {
+    public Settings updateSettings(Integer minProfit, Integer makingCostPct, Integer feeMinProfit, Integer maxDiscountPct) {
+        if (maxDiscountPct != null) {
+            if (maxDiscountPct < 0 || maxDiscountPct > 80) throw new IllegalArgumentException("Biggest discount: 0–80% of the price");
+            jdbc.update("UPDATE profit_floor_config SET max_discount_pct = ? WHERE id = 1", maxDiscountPct);
+        }
         if (feeMinProfit != null) {
             if (feeMinProfit < 0 || feeMinProfit > 200) throw new IllegalArgumentException("Profit the fee keeps: ₹0–200");
             jdbc.update("UPDATE profit_floor_config SET fee_min_profit = ? WHERE id = 1", feeMinProfit);
@@ -123,9 +137,9 @@ public class ProfitFloor {
             if (minProfit < 0 || minProfit > 500) throw new IllegalArgumentException("Minimum profit: ₹0–500");
             jdbc.update("UPDATE profit_floor_config SET min_profit = ? WHERE id = 1", minProfit);
         }
-        if (uncostedMargin != null) {
-            if (uncostedMargin < 0 || uncostedMargin > 200) throw new IllegalArgumentException("Margin over dine-in: ₹0–200");
-            jdbc.update("UPDATE profit_floor_config SET uncosted_margin = ? WHERE id = 1", uncostedMargin);
+        if (makingCostPct != null) {
+            if (makingCostPct < 5 || makingCostPct > 100) throw new IllegalArgumentException("Making cost: 5–100% of the dine-in price");
+            jdbc.update("UPDATE profit_floor_config SET making_cost_pct = ? WHERE id = 1", makingCostPct);
             cached = null;
         }
         settingsCache = null;
@@ -155,7 +169,15 @@ public class ProfitFloor {
 
     /** ₹ of discount (incl. waived delivery) this cart can carry. */
     public double allowance(List<Line> lines, Double distanceKm, double deliveryChargePaid) {
-        return margin(lines) - deliveryGap(distanceKm, deliveryChargePaid) - settings().minProfit();
+        double sales = 0;
+        for (Line l : lines) sales += l.unitPrice() * l.quantity();
+        return limit(sales, margin(lines), deliveryGap(distanceKm, deliveryChargePaid));
+    }
+
+    /** min(margin − delivery cost − minimum profit, maxDiscountPct of the food − delivery cost). */
+    double limit(double sales, double margin, double gap) {
+        Settings s = settings();
+        return Math.min(margin - gap - s.minProfit(), sales * s.maxDiscountPct() / 100.0 - gap);
     }
 
     /**
@@ -189,7 +211,7 @@ public class ProfitFloor {
     /** Σ (price − cost) × qty over the cart. */
     public double margin(List<Line> lines) {
         Snapshot s = snapshot();
-        int extra = settings().uncostedMargin();
+        int extra = settings().makingCostPct();
         double m = 0;
         for (Line l : lines) {
             Item it = s.items().get(l.productId());
@@ -204,12 +226,12 @@ public class ProfitFloor {
         return rider - deliveryChargePaid;
     }
 
-    /** Cost price when set, else dine-in price − ₹10; an unknown item counts as costing what it sells for. */
-    static double unitCost(Item it, double price, int uncostedMargin) {
+    /** Cost price when set, else 40% of the dine-in price; an unknown item counts as costing what it sells for. */
+    static double unitCost(Item it, double price, int makingCostPct) {
         if (it == null) return price;
         if (it.cost() > 0) return it.cost();
         if (it.costShare() > 0) return price * it.costShare();
-        return Math.max(0, it.dineIn() - uncostedMargin);
+        return it.dineIn() * makingCostPct / 100.0;
     }
 
     // ── estimate (older app's cart preview, offer banners) ─────────────
@@ -219,11 +241,13 @@ public class ProfitFloor {
         Map<String, Double> parts = outletTotals == null || outletTotals.isEmpty()
                 ? Map.of(OutletBrandService.DEFAULT_OUTLET, total) : outletTotals;
         Map<String, Double> ratio = snapshot().marginRatio();
-        double m = 0;
+        double m = 0, sales = 0;
         for (Map.Entry<String, Double> e : parts.entrySet()) {
-            if (e.getValue() != null) m += ratio.getOrDefault(e.getKey(), 0.0) * e.getValue();
+            if (e.getValue() == null) continue;
+            m += ratio.getOrDefault(e.getKey(), 0.0) * e.getValue();
+            sales += e.getValue();
         }
-        return m - deliveryGap(kmFromCharge(deliveryCharge), deliveryCharge) - settings().minProfit();
+        return limit(sales, m, deliveryGap(kmFromCharge(deliveryCharge), deliveryCharge));
     }
 
     /** Road km the delivery charge implies (null = unknown → the rider's base pay). */
@@ -243,7 +267,7 @@ public class ProfitFloor {
     /** Step-by-step sum for one order: food, cost, delivery, minimum profit → biggest discount. */
     public Map<String, Object> breakdown(List<Line> lines, Double distanceKm, double deliveryChargePaid) {
         Snapshot s = snapshot();
-        int extra = settings().uncostedMargin();
+        int extra = settings().makingCostPct();
         double sales = 0, cost = 0;
         List<Map<String, Object>> rows = new java.util.ArrayList<>();
         for (Line l : lines) {
@@ -272,7 +296,8 @@ public class ProfitFloor {
         double rider = km != null ? delivery.riderFeeFor(km) : delivery.riderBaseFee();
         double gap = rider - charge;
         int min = settings().minProfit();
-        double max = sales - cost - gap - min;
+        int capPct = settings().maxDiscountPct();
+        double max = limit(sales, sales - cost, gap);
         Map<String, Object> m = new java.util.LinkedHashMap<>();
         if (!rows.isEmpty()) m.put("items", rows);
         m.put("foodSales", Math.round(sales));
@@ -283,6 +308,9 @@ public class ProfitFloor {
         m.put("deliveryChargePaid", Math.round(charge));
         m.put("deliveryCost", Math.round(gap));
         m.put("minProfit", min);
+        m.put("maxDiscountPct", capPct);
+        m.put("discountCap", (long) Math.max(0, Math.floor(sales * capPct / 100.0 - gap)));
+        m.put("profitRoom", (long) Math.max(0, Math.floor(sales - cost - gap - min)));
         m.put("maxDiscount", (long) Math.max(0, Math.floor(max)));
         m.put("profitWithoutDiscount", Math.round(sales - cost - gap));
         double short_ = settings().feeMinProfit() - (sales - cost - gap);
@@ -295,12 +323,12 @@ public class ProfitFloor {
         if (it == null) return "unknown item";
         if (it.cost() > 0) return "cost price";
         if (it.costShare() > 0) return Math.round(it.costShare() * 100) + "% of price, like " + it.costLike();
-        return "dine-in ₹" + Math.round(it.dineIn()) + " − ₹" + extra;
+        return extra + "% of dine-in ₹" + Math.round(it.dineIn());
     }
 
     /** Every item on the online menu of [outlet] with its price, cost and margin per plate. */
     public List<Map<String, Object>> items(String outlet) {
-        int extra = settings().uncostedMargin();
+        int extra = settings().makingCostPct();
         List<Map<String, Object>> out = new java.util.ArrayList<>();
         snapshot().items().forEach((id, it) -> {
             if (!it.onMenu() || (outlet != null && !outlet.equals(it.outlet()))) return;
@@ -323,7 +351,7 @@ public class ProfitFloor {
 
     /** Per outlet: margin %, items on the menu, with a cost price, and selling below cost. */
     public Map<String, Map<String, Object>> outletSummary() {
-        int extra = settings().uncostedMargin();
+        int extra = settings().makingCostPct();
         Map<String, Map<String, Object>> out = new java.util.TreeMap<>();
         snapshot().items().values().forEach(it -> {
             if (!it.onMenu()) return;
@@ -368,7 +396,7 @@ public class ProfitFloor {
                 GROUP BY oi.product_id""",
                 rs -> { sold.put(String.valueOf(rs.getString("pid")), rs.getDouble("q")); },
                 LocalDateTime.now(FunnelService.IST).minusDays(60));
-        int extra = settings().uncostedMargin();
+        int extra = settings().makingCostPct();
         Map<String, Item> items = new HashMap<>();
         Map<String, double[]> acc = new HashMap<>();
         jdbc.query("""

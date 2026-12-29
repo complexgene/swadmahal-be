@@ -57,13 +57,13 @@ class PromoEngineTest {
     }
 
     @Test
-    void itemCostIsCostPriceElseDineInLessTen() {
+    void itemCostIsCostPriceElseFortyPercentOfDineIn() {
         // Cost price set: that's the cost.
-        assertEquals(60.0, ProfitFloor.unitCost(new ProfitFloor.Item("x", "swadmahal", 150, 120, 60, true), 150, 10));
-        // No cost price: dine-in ₹120 − ₹10.
-        assertEquals(110.0, ProfitFloor.unitCost(new ProfitFloor.Item("x", "swadmahal", 150, 120, 0, true), 150, 10));
+        assertEquals(60.0, ProfitFloor.unitCost(new ProfitFloor.Item("x", "swadmahal", 150, 120, 60, true), 150, 40));
+        // No cost price: 40% of dine-in ₹120.
+        assertEquals(48.0, ProfitFloor.unitCost(new ProfitFloor.Item("x", "swadmahal", 150, 120, 0, true), 150, 40));
         // Unknown item: assume no margin at all.
-        assertEquals(150.0, ProfitFloor.unitCost(null, 150, 10));
+        assertEquals(150.0, ProfitFloor.unitCost(null, 150, 40));
         // Same rounding as the menu: ₹199 with 20% off online = ₹159.
         assertEquals(159.0, ProfitFloor.price(199, 0, 20, 0));
     }

@@ -17,23 +17,32 @@ class OfferLadderTest {
     }
 
     @Test
-    void ladderKeepsThirtyRupeesAtSwadmahalMargins() {
-        // 33.8% margin after cost, ₹30 worst-case delivery cost, ₹30 minimum profit.
-        List<OfferLadder.Rung> r = OfferLadder.rungs("yum-veg", 0.338, 30, 30);
-        assertEquals("L:yum-veg:F299", r.get(0).ruleKey());
-        assertEquals(39, r.get(0).cap());   // 299 × 33.8% = 101 − 60 = 41 → ₹39
-        assertEquals(69, r.get(1).cap());   // 399 → 74.9 → ₹69
-        assertEquals(99, r.get(2).cap());   // 499 → 108.7 → ₹99
-        for (OfferLadder.Rung x : r) {
-            double off = x.percent() >= 100 ? x.cap() : x.minOrder() * x.percent() / 100.0;
-            assertTrue(x.minOrder() * 0.338 - 30 - off >= 30, x.ruleKey()); // profit at its minimum ≥ ₹30
+    void ladderStartsAt149AndKeepsTheRules() {
+        // Yum Veg: ~50% margin (cost = 40% of dine-in), ₹30 worst-case delivery cost, ₹30 profit, 40% cap.
+        List<OfferLadder.Rung> r = OfferLadder.rungs("yum-veg", 0.50, 30, 30, 40);
+        // ₹149: min(74.5 − 60, 59.6 − 30) = 14.5 → too small; ₹199 → 39.5 → ₹39.
+        assertEquals("L:yum-veg:F199", r.get(0).ruleKey());
+        assertEquals(39, r.get(0).cap());
+        // Swadmahal: ~70% margin, so the 40% cap decides: ₹149 → 29.6 → ₹29, ₹699 → 249.6 → ₹249.
+        List<OfferLadder.Rung> s = OfferLadder.rungs("swadmahal", 0.70, 30, 30, 40);
+        assertEquals(149, s.get(0).minOrder());
+        assertEquals(29, s.get(0).cap());
+        assertTrue(s.stream().anyMatch(x -> x.percent() >= 100 && x.minOrder() == 699 && x.cap() == 249));
+        for (List<OfferLadder.Rung> l : List.of(r, s)) {
+            double ratio = l == r ? 0.50 : 0.70;
+            for (OfferLadder.Rung x : l) {
+                double v = x.minOrder();
+                double off = x.percent() >= 100 ? x.cap() : Math.min(x.cap(), v * x.percent() / 100.0);
+                assertTrue(v * ratio - 30 - off >= 30 - 1e-9, x.ruleKey());   // ₹30 profit at its minimum
+                assertTrue(off + 30 <= v * 0.40 + 1e-9, x.ruleKey());         // within 40% of the price
+            }
+            assertTrue(l.stream().anyMatch(x -> x.percent() < 100), "has a % offer");
         }
-        assertTrue(r.stream().anyMatch(x -> x.percent() < 100)); // and a % offer
-        assertEquals("YUM39OFF299", OfferLadder.codeName("yum-veg", r.get(0)));
+        assertEquals("YUM39OFF199", OfferLadder.codeName("yum-veg", r.get(0)));
     }
 
     @Test
     void noLadderWhenSellingBelowCost() {
-        assertTrue(OfferLadder.rungs("x", -0.18, 30, 30).isEmpty());
+        assertTrue(OfferLadder.rungs("x", -0.18, 30, 30, 40).isEmpty());
     }
 }

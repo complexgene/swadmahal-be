@@ -18,7 +18,7 @@ import java.util.Map;
  * an order can carry is worked out, so staff see exactly what the offers do.
  *
  * GET   /v1/profit-floor                  rule, settings, delivery pay/charge, per-outlet margins and examples
- * PATCH /v1/profit-floor                  {minProfit?, uncostedMargin?, feeMinProfit?}
+ * PATCH /v1/profit-floor                  {minProfit?, makingCostPct?, feeMinProfit?, maxDiscountPct?}
  * GET   /v1/profit-floor/items?outlet=x   every online item: price, cost (and where it comes from), margin
  * POST  /v1/profit-floor/check            {outlet, orderValue, distanceKm} or {items:[{productId,quantity}], distanceKm}
  */
@@ -50,7 +50,7 @@ public class ProfitFloorController {
             m.put("costLike", floor.costLike().get(o.id()));
             m.put("offers", ladder.live().getOrDefault(o.id(), List.of()));
             List<Map<String, Object>> examples = new ArrayList<>();
-            for (double[] e : new double[][]{{199, 2}, {299, 3}, {399, 5}}) {
+            for (double[] e : new double[][]{{149, 2}, {299, 3}, {499, 5}}) {
                 Map<String, Object> b = floor.breakdown(o.id(), e[0], e[1], charge(e[1]));
                 b.put("orderValue", (int) e[0]);
                 examples.add(b);
@@ -67,9 +67,10 @@ public class ProfitFloorController {
     public ResponseEntity<?> update(@RequestBody Map<String, Object> body) {
         try {
             Integer min = body.get("minProfit") instanceof Number n ? n.intValue() : null;
-            Integer extra = body.get("uncostedMargin") instanceof Number n ? n.intValue() : null;
+            Integer making = body.get("makingCostPct") instanceof Number n ? n.intValue() : null;
             Integer fee = body.get("feeMinProfit") instanceof Number n ? n.intValue() : null;
-            Map<String, Object> r = floor.updateSettings(min, extra, fee).toMap();
+            Integer cap = body.get("maxDiscountPct") instanceof Number n ? n.intValue() : null;
+            Map<String, Object> r = floor.updateSettings(min, making, fee, cap).toMap();
             ladder.sync();
             return ResponseEntity.ok(r);
         } catch (IllegalArgumentException e) {
