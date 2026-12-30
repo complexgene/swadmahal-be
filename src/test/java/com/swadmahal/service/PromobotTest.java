@@ -43,6 +43,7 @@ class PromobotTest {
         when(repo.findAllByActiveTrueOrderByCreatedAtDesc()).thenReturn(List.of(all));
         ProfitFloor floor = mock(ProfitFloor.class);
         when(floor.estimate(anyDouble(), any(), anyDouble())).thenReturn(Double.POSITIVE_INFINITY);
+        when(floor.estimate(anyDouble(), any(), anyDouble(), any())).thenReturn(Double.POSITIVE_INFINITY);
         return new PromoEligibility(repo, mock(OrderRepository.class), jdbc, floor);
     }
 

@@ -33,12 +33,22 @@ public class PromoEligibility {
      * What a code is checked against: the food total, ₹ per outlet, the
      * delivery charge before any waiver, and — when known (checkout, newer
      * apps' cart preview) — the cart lines and the road distance, which make
-     * the profit floor exact.
+     * the profit floor exact. [stage]: who is ordering (first order, early
+     * orders, regular) — each has its own floor; unknown = REGULAR.
      */
     public record Cart(double total, Map<String, Double> outletTotals, double deliveryCharge,
-                       List<ProfitFloor.Line> lines, Double distanceKm) {
+                       List<ProfitFloor.Line> lines, Double distanceKm, ProfitFloor.Stage stage) {
+        public Cart(double total, Map<String, Double> outletTotals, double deliveryCharge,
+                    List<ProfitFloor.Line> lines, Double distanceKm) {
+            this(total, outletTotals, deliveryCharge, lines, distanceKm, ProfitFloor.Stage.REGULAR);
+        }
+
         public static Cart of(double total, Map<String, Double> outletTotals, double deliveryCharge) {
             return new Cart(total, outletTotals, deliveryCharge, null, null);
+        }
+
+        public ProfitFloor.Stage stage() {
+            return stage == null ? ProfitFloor.Stage.REGULAR : stage;
         }
     }
 
@@ -54,8 +64,10 @@ public class PromoEligibility {
      * welcome, launch and staff codes too.
      */
     public double allowance(Cart c) {
-        if (c.lines() != null && !c.lines().isEmpty()) return floor.allowance(c.lines(), c.distanceKm(), c.deliveryCharge());
-        return floor.estimate(c.total(), c.outletTotals(), c.deliveryCharge());
+        if (c.lines() != null && !c.lines().isEmpty()) {
+            return floor.allowance(c.lines(), c.distanceKm(), c.deliveryCharge(), c.stage());
+        }
+        return floor.estimate(c.total(), c.outletTotals(), c.deliveryCharge(), c.stage());
     }
 
     public double allowance(PromoCode p, Cart c) {
@@ -126,9 +138,10 @@ public class PromoEligibility {
                     + p.getCode() + " (minimum ₹" + p.getMinOrderValue() + ")";
         }
         if (Boolean.TRUE.equals(p.getFirstOrderOnly())) {
-            boolean first = phone != null && !"WALK-IN".equals(phone)
-                    && orderRepo.findByMobileNumberOrderByOrderDateDesc(phone).isEmpty();
-            if (!first) return p.getCode() + " is only valid on your first order";
+            // First *app* order: eating in before doesn't count — those are the
+            // customers we most want ordering from the app.
+            boolean first = floor.stage(phone) == ProfitFloor.Stage.FIRST;
+            if (!first) return p.getCode() + " is only valid on your first app order";
         }
         return null;
     }

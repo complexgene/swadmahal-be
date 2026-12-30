@@ -101,6 +101,7 @@ public class DeliveryController {
      */
     @PostMapping("/long-distance-fee")
     public Map<String, Object> longDistanceFee(@RequestBody Map<String, Object> body) {
+        String phone = body.get("mobileNumber") != null ? body.get("mobileNumber").toString() : null;
         Double km = body.get("distanceKm") instanceof Number n ? n.doubleValue() : null;
         double charge = body.get("deliveryCharge") instanceof Number n ? n.doubleValue() : 0.0;
         java.util.List<com.swadmahal.service.ProfitFloor.Line> lines = new java.util.ArrayList<>();
@@ -112,7 +113,7 @@ public class DeliveryController {
                 if (price != null && q.intValue() > 0) lines.add(new com.swadmahal.service.ProfitFloor.Line(id, q.intValue(), price));
             }
         }
-        int fee = km == null ? 0 : profitFloor.extraCharge(lines, km, charge);
+        int fee = km == null ? 0 : profitFloor.extraCharge(lines, km, charge, profitFloor.stage(phone));
         return Map.of("fee", fee, "addToWaive", profitFloor.addToWaive(lines, fee));
     }
 }

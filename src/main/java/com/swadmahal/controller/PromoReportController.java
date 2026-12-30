@@ -45,7 +45,7 @@ public class PromoReportController {
                            WHEN p.discount_percent > 0 THEN LEAST(COALESCE(NULLIF(p.cap_rupees, 0), 99999),
                                 o.order_amount * p.discount_percent / (100 - p.discount_percent))
                            ELSE 0 END, 0) discount,
-                       o.promo_code code, p.source, p.rule_key,
+                       o.promo_code code, p.source, p.rule_key, p.first_order_only first_only,
                        (SELECT COUNT(*) FROM orders o2 WHERE o2.mobile_number = o.mobile_number
                           AND o2.order_date < o.order_date AND o2.order_status <> 'CANCELLED') prior,
                        (SELECT COUNT(*) FROM orders o3 WHERE o3.mobile_number = o.mobile_number
@@ -61,7 +61,11 @@ public class PromoReportController {
         Map<String, Acc> byCode = new LinkedHashMap<>();
         for (Map<String, Object> r : rows) {
             String code = (String) r.get("code");
-            String kind = kind(code, (String) r.get("source"), (String) r.get("rule_key"));
+            String k0 = kind(code, (String) r.get("source"), (String) r.get("rule_key"));
+            Object fo = r.get("first_only");
+            boolean firstOnly = Boolean.TRUE.equals(fo) || (fo instanceof Number n && n.intValue() == 1);
+            // A first-order code staff made (e.g. WELCOME50) is a welcome offer.
+            String kind = "Promo code".equals(k0) && firstOnly ? "Welcome offer" : k0;
             byKind.get(kind).add(r);
             if (code != null && !code.isBlank()) {
                 byCode.computeIfAbsent(code, c -> new Acc(c).kind(kind)).add(r);
@@ -105,9 +109,72 @@ public class PromoReportController {
         Map<String, Long> marginPct = new LinkedHashMap<>();
         floor.marginRatio().forEach((k, v) -> marginPct.put(k, Math.round(v * 100)));
         pf.put("marginPct", marginPct);
+        pf.put("policy", floor.policy().toMap());
         out.put("profitFloor", pf);
+        out.put("payback", payback(from));
         out.put("notes", notes(promo, byKind.get("No promo"), byKind));
         return out;
+    }
+
+    /**
+     * Earn it back over time: customers whose first app order was in the
+     * period — what that first order made (often a small loss, by design),
+     * what their later orders have made since, and how many have already
+     * paid back. Profit per order is estimated:
+     *   food × the kitchen's margin − food discounts − (rider pay − delivery charge paid).
+     */
+    Map<String, Object> payback(LocalDateTime from) {
+        double ratio = floor.marginRatio().getOrDefault(com.swadmahal.service.OutletBrandService.DEFAULT_OUTLET, 0.6);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT o.mobile_number phone, o.order_date d,
+                       o.order_amount + COALESCE(o.promo_discount, 0) - COALESCE(o.delivery_charge_waived, 0)
+                         + COALESCE(o.referral_discount, 0) + COALESCE(o.points_redeemed, 0) food,
+                       COALESCE(o.promo_discount, 0) - COALESCE(o.delivery_charge_waived, 0)
+                         + COALESCE(o.referral_discount, 0) + COALESCE(o.points_redeemed, 0) food_discount,
+                       COALESCE(o.delivery_fee, 0) - COALESCE(o.delivery_charge, 0) delivery_gap
+                FROM orders o
+                WHERE o.order_status <> 'CANCELLED' AND COALESCE(o.order_type, 'ONLINE') = 'ONLINE'
+                  AND o.mobile_number IS NOT NULL AND o.mobile_number <> 'WALK-IN' AND o.mobile_number <> '9999999999'
+                  AND o.mobile_number IN (
+                      SELECT f.mobile_number FROM orders f
+                      WHERE f.order_status <> 'CANCELLED' AND COALESCE(f.order_type, 'ONLINE') = 'ONLINE'
+                      GROUP BY f.mobile_number HAVING MIN(f.order_date) >= ?)
+                ORDER BY o.mobile_number, o.order_date""", from);
+        int customers = 0, later = 0, paidBack = 0;
+        double firstProfit = 0, firstDiscount = 0, laterProfit = 0;
+        String current = null;
+        double running = 0;
+        for (Map<String, Object> r : rows) {
+            String phone = String.valueOf(r.get("phone"));
+            double profit = num(r.get("food")) * ratio - num(r.get("food_discount")) - num(r.get("delivery_gap"));
+            if (!phone.equals(current)) {
+                if (current != null && running >= 0) paidBack++;
+                current = phone;
+                running = 0;
+                customers++;
+                firstProfit += profit;
+                firstDiscount += num(r.get("food_discount"));
+            } else {
+                later++;
+                laterProfit += profit;
+            }
+            running += profit;
+        }
+        if (current != null && running >= 0) paidBack++;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("customersWon", customers);
+        m.put("firstOrderDiscount", Math.round(firstDiscount));
+        m.put("firstOrderProfit", Math.round(firstProfit));
+        m.put("laterOrders", later);
+        m.put("laterProfit", Math.round(laterProfit));
+        m.put("net", Math.round(firstProfit + laterProfit));
+        m.put("paidBack", paidBack);
+        m.put("marginPct", Math.round(ratio * 100));
+        return m;
+    }
+
+    private static double num(Object o) {
+        return o instanceof Number n ? n.doubleValue() : 0.0;
     }
 
     static String kind(String code, String source, String ruleKey) {

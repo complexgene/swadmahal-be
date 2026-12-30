@@ -28,7 +28,8 @@ import java.util.Map;
 public class OfferLadder {
 
     public static final String SOURCE = "LADDER";
-    static final int[] MINIMUMS = {149, 199, 249, 299, 399, 499, 699};
+    // Zomato's steps (21–27 Dec report: ON149/199/249/299/349/499) — familiar to customers.
+    static final int[] MINIMUMS = {149, 199, 249, 299, 349, 499, 699};
     static final int MAX_FLAT = 7;
     static final int[] PCT_MINIMUMS = {149, 199, 249, 299};
     static final int[] PERCENTS = {30, 25, 20, 15, 10};
@@ -78,9 +79,13 @@ public class OfferLadder {
         return worst;
     }
 
-    /** ₹ off an order of [v] can carry: min(margin − gap − minProfit, capPct of v − gap). */
-    static double allow(double v, double ratio, double gap, int minProfit, int capPct) {
-        return Math.min(v * ratio - gap - minProfit, v * capPct / 100.0 - gap);
+    /**
+     * ₹ off an order of [v] can carry for a regular customer:
+     * min(margin − gap − keepPct of v, capPct of v − gap). Public offers are sized
+     * for regulars (the strictest floor); first and early orders may get more at checkout.
+     */
+    static double allow(double v, double ratio, double gap, int keepPct, int capPct) {
+        return Math.min(v * ratio - gap - v * keepPct / 100.0, v * capPct / 100.0 - gap);
     }
 
     /** The rungs for an outlet with margin share [ratio]. */
@@ -137,7 +142,7 @@ public class OfferLadder {
         ProfitFloor.Settings s = floor.settings();
         Map<String, Double> ratio = floor.marginRatio();
         for (OutletBrandService.Outlet o : outlets.active()) {
-            out.put(o.id(), rungs(o.id(), ratio.getOrDefault(o.id(), 0.0), gap, s.minProfit(), s.maxDiscountPct()));
+            out.put(o.id(), rungs(o.id(), ratio.getOrDefault(o.id(), 0.0), gap, floor.policy().regularKeepPct(), s.maxDiscountPct()));
         }
         return out;
     }

@@ -13,8 +13,17 @@ import java.util.Map;
 
 /**
  * Profit floor for every promo code: after the discount, the food cost and
- * the delivery cost the restaurant absorbs, an online order must still make
- * at least {@code minProfit} rupees (₹30 by default).
+ * the delivery cost the restaurant absorbs, what an online order must still
+ * make depends on who is ordering ({@link Stage}):
+ *
+ *   first app order   may lose up to ₹40 (winning a customer costs less than
+ *                     one Zomato commission)
+ *   2nd–3rd order     break even (₹0)
+ *   regulars          keep at least 15% of the food price — what the same
+ *                     order leaves after Zomato's commission, its average
+ *                     discount and the food cost (21–27 Dec 2026 report)
+ *
+ * All of it is set in the partner app (Offers → Limits & budget).
  *
  *   profit = Σ (price paid − item cost) × qty − discount − (rider pay − delivery charge paid)
  *
@@ -44,6 +53,43 @@ public class ProfitFloor {
 
     private final JdbcTemplate jdbc;
     private final DeliveryChargeService delivery;
+
+    public static final int DEFAULT_FIRST_FLOOR = -40;
+    public static final int DEFAULT_GROWING_FLOOR = 0;
+    public static final int DEFAULT_GROWING_UP_TO = 3;
+    public static final int DEFAULT_REGULAR_KEEP_PCT = 15;
+    public static final int DEFAULT_FIRST_MAX_DISCOUNT_PCT = 50;
+
+    /** Who is ordering, by their online orders before this one. */
+    public enum Stage {
+        /** No online order yet. */
+        FIRST,
+        /** 2nd up to the growingUpTo-th order. */
+        GROWING,
+        /** Everyone after that — and anyone we can't identify (the strictest floor). */
+        REGULAR
+    }
+
+    /**
+     * firstFloor: ₹ a first order must make (negative = may lose that much).
+     * growingFloor: ₹ the 2nd…growingUpTo-th order must make.
+     * regularKeepPct: regulars keep at least this % of the food price.
+     * firstMaxDiscountPct: the biggest discount on a first order, % of the food (others: maxDiscountPct).
+     * firstNoFee: no long-distance fee on a first order.
+     */
+    public record Policy(int firstFloor, int growingFloor, int growingUpTo, int regularKeepPct,
+                         int firstMaxDiscountPct, boolean firstNoFee) {
+        public Map<String, Object> toMap() {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("firstFloor", firstFloor);
+            m.put("growingFloor", growingFloor);
+            m.put("growingUpTo", growingUpTo);
+            m.put("regularKeepPct", regularKeepPct);
+            m.put("firstMaxDiscountPct", firstMaxDiscountPct);
+            m.put("firstNoFee", firstNoFee);
+            return m;
+        }
+    }
 
     /** One cart line: item, quantity and the unit price the customer pays. */
     public record Line(String productId, int quantity, double unitPrice) {}
@@ -80,6 +126,8 @@ public class ProfitFloor {
     private volatile Snapshot cached;
     private volatile Settings settingsCache;
     private volatile long settingsAt;
+    private volatile Policy policyCache;
+    private volatile long policyAt;
 
     @PostConstruct
     void init() {
@@ -98,6 +146,17 @@ public class ProfitFloor {
                     + DEFAULT_MAKING_COST_PCT);
             jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS max_discount_pct INT NOT NULL DEFAULT "
                     + DEFAULT_MAX_DISCOUNT_PCT);
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS first_floor INT NOT NULL DEFAULT "
+                    + DEFAULT_FIRST_FLOOR);
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS growing_floor INT NOT NULL DEFAULT "
+                    + DEFAULT_GROWING_FLOOR);
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS growing_up_to INT NOT NULL DEFAULT "
+                    + DEFAULT_GROWING_UP_TO);
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS regular_keep_pct INT NOT NULL DEFAULT "
+                    + DEFAULT_REGULAR_KEEP_PCT);
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS first_max_discount_pct INT NOT NULL DEFAULT "
+                    + DEFAULT_FIRST_MAX_DISCOUNT_PCT);
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS first_no_fee BOOLEAN NOT NULL DEFAULT TRUE");
             jdbc.execute("""
                     CREATE TABLE IF NOT EXISTS profit_floor_outlets (
                       outlet_id VARCHAR(32) PRIMARY KEY,
@@ -146,6 +205,83 @@ public class ProfitFloor {
         return settings();
     }
 
+    public Policy policy() {
+        Policy p = policyCache;
+        if (p != null && System.currentTimeMillis() - policyAt < 60_000L) return p;
+        try {
+            p = jdbc.queryForObject("""
+                    SELECT first_floor, growing_floor, growing_up_to, regular_keep_pct, first_max_discount_pct, first_no_fee
+                    FROM profit_floor_config WHERE id = 1""",
+                    (rs, i) -> new Policy(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5), rs.getBoolean(6)));
+        } catch (Exception e) {
+            p = new Policy(DEFAULT_FIRST_FLOOR, DEFAULT_GROWING_FLOOR, DEFAULT_GROWING_UP_TO, DEFAULT_REGULAR_KEEP_PCT,
+                    DEFAULT_FIRST_MAX_DISCOUNT_PCT, true);
+        }
+        policyCache = p;
+        policyAt = System.currentTimeMillis();
+        return p;
+    }
+
+    public Policy updatePolicy(Integer firstFloor, Integer growingFloor, Integer growingUpTo, Integer regularKeepPct,
+                               Integer firstMaxDiscountPct, Boolean firstNoFee) {
+        if (firstFloor != null) {
+            if (firstFloor < -300 || firstFloor > 300) throw new IllegalArgumentException("First order: between lose ₹300 and keep ₹300");
+            jdbc.update("UPDATE profit_floor_config SET first_floor = ? WHERE id = 1", firstFloor);
+        }
+        if (growingFloor != null) {
+            if (growingFloor < -300 || growingFloor > 300) throw new IllegalArgumentException("Early orders: between lose ₹300 and keep ₹300");
+            jdbc.update("UPDATE profit_floor_config SET growing_floor = ? WHERE id = 1", growingFloor);
+        }
+        if (growingUpTo != null) {
+            if (growingUpTo < 1 || growingUpTo > 20) throw new IllegalArgumentException("Early orders: up to the 1st–20th order");
+            jdbc.update("UPDATE profit_floor_config SET growing_up_to = ? WHERE id = 1", growingUpTo);
+        }
+        if (regularKeepPct != null) {
+            if (regularKeepPct < -20 || regularKeepPct > 60) throw new IllegalArgumentException("Regulars keep: −20% to 60% of the order");
+            jdbc.update("UPDATE profit_floor_config SET regular_keep_pct = ? WHERE id = 1", regularKeepPct);
+        }
+        if (firstMaxDiscountPct != null) {
+            if (firstMaxDiscountPct < 0 || firstMaxDiscountPct > 80) throw new IllegalArgumentException("Biggest first-order discount: 0–80%");
+            jdbc.update("UPDATE profit_floor_config SET first_max_discount_pct = ? WHERE id = 1", firstMaxDiscountPct);
+        }
+        if (firstNoFee != null) jdbc.update("UPDATE profit_floor_config SET first_no_fee = ? WHERE id = 1", firstNoFee);
+        policyCache = null;
+        return policy();
+    }
+
+    /**
+     * Who is ordering: by their online orders that weren't cancelled (this
+     * order not yet counted). Unknown phone → REGULAR, the strictest floor.
+     */
+    public Stage stage(String phone) {
+        if (phone == null || phone.isBlank() || "WALK-IN".equals(phone)) return Stage.REGULAR;
+        try {
+            Integer n = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM orders WHERE mobile_number = ? AND order_status <> 'CANCELLED'
+                      AND COALESCE(order_type, 'ONLINE') = 'ONLINE'""", Integer.class, phone);
+            int done = n == null ? 0 : n;
+            if (done == 0) return Stage.FIRST;
+            return done < policy().growingUpTo() ? Stage.GROWING : Stage.REGULAR;
+        } catch (Exception e) {
+            return Stage.REGULAR;
+        }
+    }
+
+    /** ₹ an order of [sales] must still make for a customer at [stage] (negative = may lose). */
+    public double floorFor(Stage stage, double sales) {
+        Policy p = policy();
+        return switch (stage) {
+            case FIRST -> p.firstFloor();
+            case GROWING -> p.growingFloor();
+            case REGULAR -> sales * p.regularKeepPct() / 100.0;
+        };
+    }
+
+    /** Biggest discount, % of the food, for [stage]. */
+    public int capFor(Stage stage) {
+        return stage == Stage.FIRST ? Math.max(policy().firstMaxDiscountPct(), 0) : settings().maxDiscountPct();
+    }
+
     /** Outlet → the outlet whose costing it uses (brands of the same kitchen). */
     public Map<String, String> costLike() {
         Map<String, String> m = new HashMap<>();
@@ -167,17 +303,21 @@ public class ProfitFloor {
 
     // ── exact (checkout, or a preview that sends the items) ────────────
 
-    /** ₹ of discount (incl. waived delivery) this cart can carry. */
+    /** ₹ of discount (incl. waived delivery) this cart can carry, for a regular customer. */
     public double allowance(List<Line> lines, Double distanceKm, double deliveryChargePaid) {
-        double sales = 0;
-        for (Line l : lines) sales += l.unitPrice() * l.quantity();
-        return limit(sales, margin(lines), deliveryGap(distanceKm, deliveryChargePaid));
+        return allowance(lines, distanceKm, deliveryChargePaid, Stage.REGULAR);
     }
 
-    /** min(margin − delivery cost − minimum profit, maxDiscountPct of the food − delivery cost). */
-    double limit(double sales, double margin, double gap) {
-        Settings s = settings();
-        return Math.min(margin - gap - s.minProfit(), sales * s.maxDiscountPct() / 100.0 - gap);
+    /** ₹ of discount (incl. waived delivery) this cart can carry for a customer at [stage]. */
+    public double allowance(List<Line> lines, Double distanceKm, double deliveryChargePaid, Stage stage) {
+        double sales = 0;
+        for (Line l : lines) sales += l.unitPrice() * l.quantity();
+        return limit(sales, margin(lines), deliveryGap(distanceKm, deliveryChargePaid), stage);
+    }
+
+    /** min(margin − delivery cost − the stage's floor, the stage's biggest-discount % of the food − delivery cost). */
+    double limit(double sales, double margin, double gap, Stage stage) {
+        return Math.min(margin - gap - floorFor(stage, sales), sales * capFor(stage) / 100.0 - gap);
     }
 
     /**
@@ -186,7 +326,13 @@ public class ProfitFloor {
      * delivery charge so it does — rounded up to ₹5. 0 for most orders.
      */
     public int extraCharge(List<Line> lines, Double distanceKm, double deliveryChargePaid) {
+        return extraCharge(lines, distanceKm, deliveryChargePaid, Stage.REGULAR);
+    }
+
+    /** As above; a first order pays no long-distance fee when the partner app says so. */
+    public int extraCharge(List<Line> lines, Double distanceKm, double deliveryChargePaid, Stage stage) {
         if (lines == null || lines.isEmpty()) return 0;
+        if (stage == Stage.FIRST && policy().firstNoFee()) return 0;
         double profit = margin(lines) - deliveryGap(distanceKm, deliveryChargePaid);
         double short_ = settings().feeMinProfit() - profit;
         return short_ <= 0 ? 0 : (int) (Math.ceil(short_ / 5.0) * 5);
@@ -238,6 +384,10 @@ public class ProfitFloor {
 
     /** As {@link #allowance(List, Double, double)} from ₹ per outlet and the delivery charge. */
     public double estimate(double total, Map<String, Double> outletTotals, double deliveryCharge) {
+        return estimate(total, outletTotals, deliveryCharge, Stage.REGULAR);
+    }
+
+    public double estimate(double total, Map<String, Double> outletTotals, double deliveryCharge, Stage stage) {
         Map<String, Double> parts = outletTotals == null || outletTotals.isEmpty()
                 ? Map.of(OutletBrandService.DEFAULT_OUTLET, total) : outletTotals;
         Map<String, Double> ratio = snapshot().marginRatio();
@@ -247,7 +397,7 @@ public class ProfitFloor {
             m += ratio.getOrDefault(e.getKey(), 0.0) * e.getValue();
             sales += e.getValue();
         }
-        return limit(sales, m, deliveryGap(kmFromCharge(deliveryCharge), deliveryCharge));
+        return limit(sales, m, deliveryGap(kmFromCharge(deliveryCharge), deliveryCharge), stage);
     }
 
     /** Road km the delivery charge implies (null = unknown → the rider's base pay). */
@@ -295,9 +445,8 @@ public class ProfitFloor {
     private Map<String, Object> sum(List<Map<String, Object>> rows, double sales, double cost, Double km, double charge) {
         double rider = km != null ? delivery.riderFeeFor(km) : delivery.riderBaseFee();
         double gap = rider - charge;
-        int min = settings().minProfit();
         int capPct = settings().maxDiscountPct();
-        double max = limit(sales, sales - cost, gap);
+        double max = limit(sales, sales - cost, gap, Stage.REGULAR);
         Map<String, Object> m = new java.util.LinkedHashMap<>();
         if (!rows.isEmpty()) m.put("items", rows);
         m.put("foodSales", Math.round(sales));
@@ -307,11 +456,24 @@ public class ProfitFloor {
         m.put("riderPay", Math.round(rider));
         m.put("deliveryChargePaid", Math.round(charge));
         m.put("deliveryCost", Math.round(gap));
-        m.put("minProfit", min);
+        double regularFloor = floorFor(Stage.REGULAR, sales);
+        m.put("minProfit", Math.round(regularFloor));
         m.put("maxDiscountPct", capPct);
         m.put("discountCap", (long) Math.max(0, Math.floor(sales * capPct / 100.0 - gap)));
-        m.put("profitRoom", (long) Math.max(0, Math.floor(sales - cost - gap - min)));
+        m.put("profitRoom", (long) Math.max(0, Math.floor(sales - cost - gap - regularFloor)));
         m.put("maxDiscount", (long) Math.max(0, Math.floor(max)));
+        // The same order for each kind of customer: what it must keep, the most it can get off, what it keeps then.
+        List<Map<String, Object>> byStage = new java.util.ArrayList<>();
+        for (Stage st : Stage.values()) {
+            double mx = Math.max(0, Math.floor(limit(sales, sales - cost, gap, st)));
+            Map<String, Object> r = new java.util.LinkedHashMap<>();
+            r.put("stage", st.name());
+            r.put("mustKeep", Math.round(floorFor(st, sales)));
+            r.put("maxDiscount", (long) mx);
+            r.put("keeps", Math.round(sales - cost - gap - mx));
+            byStage.add(r);
+        }
+        m.put("byStage", byStage);
         m.put("profitWithoutDiscount", Math.round(sales - cost - gap));
         double short_ = settings().feeMinProfit() - (sales - cost - gap);
         m.put("feeMinProfit", settings().feeMinProfit());

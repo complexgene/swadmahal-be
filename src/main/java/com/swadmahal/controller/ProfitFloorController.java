@@ -18,7 +18,8 @@ import java.util.Map;
  * an order can carry is worked out, so staff see exactly what the offers do.
  *
  * GET   /v1/profit-floor                  rule, settings, delivery pay/charge, per-outlet margins and examples
- * PATCH /v1/profit-floor                  {minProfit?, makingCostPct?, feeMinProfit?, maxDiscountPct?}
+ * PATCH /v1/profit-floor                  {makingCostPct?, feeMinProfit?, maxDiscountPct?, firstFloor?, growingFloor?,
+ *                                         growingUpTo?, regularKeepPct?, firstMaxDiscountPct?, firstNoFee?}
  * GET   /v1/profit-floor/items?outlet=x   every online item: price, cost (and where it comes from), margin
  * POST  /v1/profit-floor/check            {outlet, orderValue, distanceKm} or {items:[{productId,quantity}], distanceKm}
  */
@@ -36,6 +37,7 @@ public class ProfitFloorController {
     @GetMapping
     public Map<String, Object> overview() {
         Map<String, Object> out = new LinkedHashMap<>(floor.settings().toMap());
+        out.put("policy", floor.policy().toMap());
         DeliveryChargeService.RiderSettings r = delivery.riderSettings();
         out.put("riderPay", Map.of("baseFee", r.baseFee(), "baseKm", r.baseKm(), "perKmRate", r.perKmRate()));
         DeliveryChargeService.Settings c = delivery.settings();
@@ -70,7 +72,15 @@ public class ProfitFloorController {
             Integer making = body.get("makingCostPct") instanceof Number n ? n.intValue() : null;
             Integer fee = body.get("feeMinProfit") instanceof Number n ? n.intValue() : null;
             Integer cap = body.get("maxDiscountPct") instanceof Number n ? n.intValue() : null;
-            Map<String, Object> r = floor.updateSettings(min, making, fee, cap).toMap();
+            floor.updatePolicy(
+                    body.get("firstFloor") instanceof Number n ? n.intValue() : null,
+                    body.get("growingFloor") instanceof Number n ? n.intValue() : null,
+                    body.get("growingUpTo") instanceof Number n ? n.intValue() : null,
+                    body.get("regularKeepPct") instanceof Number n ? n.intValue() : null,
+                    body.get("firstMaxDiscountPct") instanceof Number n ? n.intValue() : null,
+                    body.get("firstNoFee") instanceof Boolean b ? b : null);
+            Map<String, Object> r = new LinkedHashMap<>(floor.updateSettings(min, making, fee, cap).toMap());
+            r.put("policy", floor.policy().toMap());
             ladder.sync();
             return ResponseEntity.ok(r);
         } catch (IllegalArgumentException e) {

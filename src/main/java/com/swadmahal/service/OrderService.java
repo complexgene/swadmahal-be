@@ -201,7 +201,8 @@ public class OrderService {
             List<ProfitFloor.Line> feeLines = items.stream()
                     .map(it -> new ProfitFloor.Line(it.getProductId(), it.getQuantity(), it.getUnitPrice())).toList();
             double charge = order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0;
-            int fee = profitFloor.extraCharge(feeLines, order.getDeliveryDistanceKm(), charge);
+            int fee = profitFloor.extraCharge(feeLines, order.getDeliveryDistanceKm(), charge,
+                    profitFloor.stage(order.getMobileNumber()));
             if (fee > 0) {
                 order.setDeliveryCharge(charge + fee);
                 order.setLongDistanceFee((double) fee);
@@ -230,12 +231,14 @@ public class OrderService {
                     .filter(promo -> promo.getPhone() == null || promo.getPhone().equals(authenticatedPhone))
                     .orElse(null);
             // Profit floor: the code may give at most what keeps this order at
-            // ₹30+ profit after food cost and the rider pay the delivery charge
-            // doesn't cover — exact here: real items and road distance.
+            // the floor for this customer (first order / early orders / regular)
+            // after food cost and the rider pay the delivery charge doesn't
+            // cover — exact here: real items and road distance.
             List<ProfitFloor.Line> lines = items.stream()
                     .map(it -> new ProfitFloor.Line(it.getProductId(), it.getQuantity(), it.getUnitPrice())).toList();
             PromoEligibility.Cart cart = new PromoEligibility.Cart(serverTotal, outletTotals,
-                    order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0, lines, order.getDeliveryDistanceKm());
+                    order.getDeliveryCharge() != null ? order.getDeliveryCharge() : 0.0, lines, order.getDeliveryDistanceKm(),
+                    profitFloor.stage(order.getMobileNumber()));
             double allowance = appliedPromo == null ? 0 : Math.max(0, promoEligibility.allowance(appliedPromo, cart));
             if (appliedPromo != null && allowance <= 0) appliedPromo = null;
             if (appliedPromo != null) {

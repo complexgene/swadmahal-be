@@ -30,6 +30,7 @@ public class PromoCodeController {
     private final CustomerJwtService customerJwtService;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final com.swadmahal.service.MenuService menuService;
+    private final com.swadmahal.service.ProfitFloor profitFloor;
 
     private String phone(String authorization) {
         return authorization != null && authorization.startsWith("Bearer ")
@@ -68,7 +69,7 @@ public class PromoCodeController {
         String phone = phone(authorization);
         if (phone == null && body.get("mobileNumber") != null) phone = body.get("mobileNumber").toString();
         double cartTotal = body.get("cartTotal") instanceof Number n ? n.doubleValue() : 0.0;
-        PromoEligibility.Cart cart = cart(body, cartTotal);
+        PromoEligibility.Cart cart = cart(body, cartTotal, phone);
         String authed = phone(authorization);
         final String who = phone;
         PromoCode best = eligibility.candidates(phone).stream()
@@ -93,7 +94,7 @@ public class PromoCodeController {
      * "items": [{productId, quantity}] and "distanceKm" so the profit floor
      * matches checkout exactly; prices always come from the menu, never the app.
      */
-    PromoEligibility.Cart cart(Map<String, Object> body, double cartTotal) {
+    PromoEligibility.Cart cart(Map<String, Object> body, double cartTotal, String phone) {
         double delivery = body.get("deliveryCharge") instanceof Number n ? n.doubleValue() : 0.0;
         Double km = body.get("distanceKm") instanceof Number n && n.doubleValue() >= 0 ? n.doubleValue() : null;
         List<com.swadmahal.service.ProfitFloor.Line> lines = null;
@@ -107,7 +108,7 @@ public class PromoCodeController {
             }
             if (lines.isEmpty()) lines = null;
         }
-        return new PromoEligibility.Cart(cartTotal, outletTotals(body), delivery, lines, km);
+        return new PromoEligibility.Cart(cartTotal, outletTotals(body), delivery, lines, km, profitFloor.stage(phone));
     }
 
     /** {"outletTotals": {"oye-tandoors": 240, ...}} → map, or null when the app doesn't send it. */
@@ -280,7 +281,8 @@ public class PromoCodeController {
         if (promo != null && promo.getPhone() != null && !promo.getPhone().equals(phone(authorization))) {
             promo = null; // someone else's personal code
         }
-        PromoEligibility.Cart cart = cart(body, cartTotal);
+        String who = phone(authorization) != null ? phone(authorization) : mobileNumber;
+        PromoEligibility.Cart cart = cart(body, cartTotal, who);
         String why = eligibility.reject(promo, mobileNumber, cartTotal, cart.outletTotals());
         if (why != null) return ResponseEntity.ok(Map.of("valid", false, "message", why));
         return ResponseEntity.ok(applied(promo, PromoEligibility.scoped(promo, cartTotal, cart.outletTotals()),
