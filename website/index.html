@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Swadmahal · Food delivery in Tarakeswar</title>
+<meta name="description" content="Order from Swadmahal, Yum Veg and Oye Tandoors in one app. Hot food delivered by our own riders in Tarakeswar. 50% off your first app order.">
+<meta name="theme-color" content="#e65c00">
+<link rel="canonical" href="https://sastabazaarcafe.in/">
+<!-- Link previews (WhatsApp, Facebook, Telegram) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Swadmahal">
+<meta property="og:url" content="https://sastabazaarcafe.in/">
+<meta property="og:title" content="Swadmahal: 3 kitchens, 1 app. Delivered in Tarakeswar">
+<meta property="og:description" content="Biryani, thalis, tandoor, Chinese and pure-veg. 50% off your first app order. Get it on Google Play or the App Store.">
+<meta property="og:image" content="https://sastabazaarcafe.in/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23e65c00'/><text x='50' y='68' font-size='54' text-anchor='middle' fill='white' font-family='Arial' font-weight='bold'>S</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --brand:#e65c00; --brand-d:#c24d00; --brand-l:#fff1e6; --ink:#1c1c1c; --ink2:#4f4f4f; --ink3:#8a8a8a;
+  --bg:#ffffff; --bg2:#fff8f1; --line:#efe6dc; --veg:#1f8a3b; --nonveg:#c62828; --ok:#1f8a3b;
+  --radius:18px; --shadow:0 6px 24px rgba(40,20,0,.08); --shadow2:0 14px 40px rgba(40,20,0,.14);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+html,body{overflow-x:clip}
+body{font-family:Poppins,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;line-height:1.5}
+img{display:block;max-width:100%}
+a{color:inherit}
+.bn{font-family:'Hind Siliguri','Noto Sans Bengali',sans-serif}
+.wrap{max-width:1140px;margin:0 auto;padding:0 16px}
+section{padding:56px 0}
+h2{font-size:clamp(22px,3.4vw,32px);font-weight:700;letter-spacing:-.4px}
+.sub{color:var(--ink3);margin-top:4px;font-size:15px}
+.sub .bn{display:block;font-size:14px}
+
+/* ── Header ───────────────────────────── */
+header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid transparent;transition:border-color .2s}
+header.scrolled{border-color:var(--line)}
+.nav{display:flex;align-items:center;gap:20px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:800;font-size:22px;color:var(--brand);letter-spacing:-.5px}
+.logo i{width:36px;height:36px;border-radius:10px;background:var(--brand);color:#fff;display:grid;place-items:center;font-style:normal;font-size:19px}
+.nav-links{display:flex;gap:22px;margin-left:auto;font-size:14.5px;font-weight:500}
+.nav-links a{text-decoration:none;color:var(--ink2)}
+.nav-links a:hover{color:var(--brand)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:none;border-radius:12px;padding:11px 18px;font:600 14.5px Poppins,sans-serif;cursor:pointer;text-decoration:none;transition:transform .12s,background .15s,box-shadow .15s}
+.btn:active{transform:scale(.97)}
+.btn-brand{background:var(--brand);color:#fff;box-shadow:0 6px 18px rgba(230,92,0,.3)}
+.btn-brand:hover{background:var(--brand-d)}
+.btn-ghost{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+.btn-wa{background:#25d366;color:#fff}
+@media(max-width:820px){.nav-links{display:none}.nav .btn{margin-left:auto}}
+
+/* ── Hero ─────────────────────────────── */
+.hero{position:relative;color:#fff;overflow:hidden;padding:0}
+.hero-bg{position:absolute;inset:0;background:#2a1200 url('/img/hero.jpg') center/cover no-repeat}
+.hero-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,rgba(18,8,0,.88) 0%,rgba(18,8,0,.66) 48%,rgba(18,8,0,.25) 100%)}
+.hero .wrap{position:relative;padding-top:72px;padding-bottom:84px}
+.pill-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.pill{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:500;backdrop-filter:blur(6px)}
+.dot{width:8px;height:8px;border-radius:50%;background:#bbb}
+.dot.open{background:#38d26b;box-shadow:0 0 0 4px rgba(56,210,107,.25)}
+.dot.closed{background:#ff8a65}
+.hero h1{font-size:clamp(32px,6vw,58px);line-height:1.08;font-weight:800;letter-spacing:-1.2px;max-width:640px}
+.hero h1 em{font-style:normal;color:#ffb27a}
+.hero .lead{font-size:clamp(15px,2vw,18px);opacity:.92;margin-top:14px;max-width:540px}
+.hero .lead .bn{display:block;margin-top:4px;opacity:.85}
+.stores{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.store{display:inline-flex;align-items:center;gap:10px;background:#000;color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:12px;padding:8px 16px 8px 12px;text-decoration:none;min-width:172px;transition:transform .12s,box-shadow .15s}
+.store:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+.store svg{width:26px;height:26px;flex-shrink:0}
+.store small{display:block;font-size:10.5px;letter-spacing:.3px;opacity:.85;line-height:1.1}
+.store b{display:block;font-size:18px;font-weight:600;line-height:1.15;letter-spacing:-.2px}
+.hero-alt{margin-top:16px;font-size:13.5px;opacity:.85}
+.hero-alt a{color:#fff;font-weight:600}
+.offer-flag{margin-top:26px;display:inline-flex;align-items:center;gap:12px;background:var(--brand);border-radius:14px;padding:10px 16px 10px 12px;box-shadow:0 10px 30px rgba(230,92,0,.4)}
+.offer-flag .tag{background:#fff;color:var(--brand);font-weight:800;border-radius:9px;padding:5px 9px;font-size:13px}
+.offer-flag span{font-size:14px;font-weight:500}
+
+/* ── Options (what you can do) ────────── */
+.options{margin-top:-46px;position:relative;z-index:2;padding:0}
+.opt-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.opt{min-width:0;background:#fff;border-radius:var(--radius);box-shadow:var(--shadow2);overflow:hidden;text-decoration:none;display:flex;flex-direction:column;transition:transform .15s}
+.opt:hover{transform:translateY(-4px)}
+.opt .ph{height:130px;background:#f3e6da center/cover no-repeat}
+.opt .ic{display:grid;place-items:center;height:130px;font-size:52px}
+.opt .tx{padding:14px 16px 16px}
+.opt h3{font-size:17px;font-weight:700}
+.opt p{font-size:13px;color:var(--ink3);margin-top:2px}
+@media(max-width:900px){.opt-grid{grid-template-columns:repeat(2,1fr)}.opt .ph,.opt .ic{height:104px}}
+@media(max-width:420px){.opt-grid{gap:10px}.opt h3{font-size:15px}.opt .tx{padding:11px 12px 13px}}
+
+/* ── Offers ───────────────────────────── */
+.offers-row{display:flex;gap:14px;overflow-x:auto;padding:22px 2px 8px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.offers-row::-webkit-scrollbar{display:none}
+.offer{flex:0 0 250px;scroll-snap-align:start;border-radius:var(--radius);padding:18px;color:#fff;position:relative;overflow:hidden;min-height:132px;display:flex;flex-direction:column;justify-content:space-between}
+.offer::after{content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.14)}
+.offer .big{font-size:24px;font-weight:800;letter-spacing:-.4px;line-height:1.15}
+.offer .small{font-size:13px;opacity:.92}
+.offer .code{align-self:flex-start;margin-top:12px;border:1.5px dashed rgba(255,255,255,.7);border-radius:8px;padding:3px 9px;font-size:12.5px;font-weight:700;letter-spacing:.6px}
+.offer.free{background:#fff;color:var(--ink);border:1.5px solid var(--line);flex-direction:row;align-items:center;gap:12px;justify-content:flex-start}
+.offer.free::after{display:none}
+.offer.free img{width:70px;height:70px;border-radius:12px;object-fit:cover;flex-shrink:0}
+.offer.free .big{font-size:17px;color:var(--veg)}
+.skel{background:linear-gradient(90deg,#f4ede6 25%,#faf5f0 50%,#f4ede6 75%);background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+
+/* ── Restaurants ──────────────────────── */
+.rest-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
+.rest{background:#fff;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);cursor:pointer;border:2px solid transparent;transition:transform .15s,border-color .15s;text-align:left;font:inherit;color:inherit;padding:0}
+.rest:hover{transform:translateY(-3px)}
+.rest.active{border-color:var(--brand)}
+.rest .ph{height:170px;background:#f3e6da center/cover no-repeat;position:relative}
+.rest .ph .badge{position:absolute;left:12px;bottom:12px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;font-weight:600;padding:4px 9px;border-radius:8px}
+.rest .ph .veg{position:absolute;right:12px;top:12px;background:#fff;color:var(--veg);font-size:11.5px;font-weight:700;padding:4px 8px;border-radius:8px}
+.rest .tx{padding:14px 16px 16px}
+.rest .top{display:flex;align-items:center;gap:10px}
+.rest h3{font-size:18px;font-weight:700;flex:1}
+.rating{background:var(--ok);color:#fff;font-size:12.5px;font-weight:700;border-radius:7px;padding:2px 7px;display:inline-flex;align-items:center;gap:3px}
+.rest p{font-size:13.5px;color:var(--ink3);margin-top:3px}
+@media(max-width:860px){.rest-grid{grid-template-columns:1fr}.rest{display:grid;grid-template-columns:120px 1fr}.rest .ph{height:auto;min-height:112px}.rest .ph .badge{display:none}}
+
+/* ── Dishes ───────────────────────────── */
+.dish-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font:500 13.5px Poppins,sans-serif;cursor:pointer;color:var(--ink2)}
+.tab.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.dish-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:22px}
+.dish{min-width:0;background:#fff;border-radius:16px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
+.dish .ph{aspect-ratio:4/3;background:#f3e6da center/cover no-repeat}
+.dish .tx{padding:11px 12px 12px;display:flex;flex-direction:column;flex:1}
+.dish h4{font-size:14px;font-weight:600;line-height:1.3;display:flex;gap:7px;align-items:flex-start}
+.vd{width:14px;height:14px;border:1.5px solid var(--veg);border-radius:3px;display:grid;place-items:center;flex-shrink:0;margin-top:2px}
+.vd::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--veg)}
+.vd.nv{border-color:var(--nonveg)}.vd.nv::after{background:var(--nonveg)}
+.dish .meta{font-size:12px;color:var(--ink3);margin-top:2px}
+.dish .row{display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:10px}
+.price{font-weight:700;font-size:15px}
+.price s{color:var(--ink3);font-weight:400;font-size:12.5px;margin-left:5px}
+.add{border:1.5px solid var(--brand);color:var(--brand);background:var(--brand-l);border-radius:9px;padding:5px 12px;font:700 12.5px Poppins,sans-serif;cursor:pointer;text-decoration:none}
+@media(max-width:900px){.dish-grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:640px){.dish-grid{grid-template-columns:repeat(2,1fr);gap:10px}.dish h4{font-size:13px}}
+.more{text-align:center;margin-top:24px}
+
+/* ── Why ──────────────────────────────── */
+.why{background:var(--bg2)}
+.why-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:24px}
+.why-card{background:#fff;border-radius:var(--radius);padding:20px;border:1px solid var(--line)}
+.why-card .ic{width:46px;height:46px;border-radius:12px;background:var(--brand-l);display:grid;place-items:center;font-size:23px}
+.why-card h3{font-size:16px;margin-top:12px}
+.why-card p{font-size:13.5px;color:var(--ink3);margin-top:3px}
+@media(max-width:900px){.why-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:420px){.why-grid{grid-template-columns:1fr}}
+
+/* ── Steps ────────────────────────────── */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:24px;counter-reset:s}
+.step{position:relative;padding:20px 20px 20px 68px;border-radius:var(--radius);border:1px dashed #e6cdb6}
+.step::before{counter-increment:s;content:counter(s);position:absolute;left:18px;top:18px;width:36px;height:36px;border-radius:50%;background:var(--brand);color:#fff;font-weight:700;display:grid;place-items:center}
+.step h3{font-size:16px}
+.step p{font-size:13.5px;color:var(--ink3)}
+@media(max-width:820px){.steps{grid-template-columns:1fr}}
+
+/* ── App band ─────────────────────────── */
+.app-band{background:linear-gradient(135deg,#e65c00,#ff8a3d);color:#fff;border-radius:28px;padding:40px;display:grid;grid-template-columns:1.3fr 1fr;gap:30px;align-items:center;overflow:hidden;position:relative}
+.app-band h2{color:#fff}
+.app-band p{opacity:.92;margin-top:8px}
+.app-band .stores{margin-top:22px}
+.app-band .store{border-color:rgba(255,255,255,.55)}
+.qr-box{justify-self:center;background:#fff;border-radius:20px;padding:16px;text-align:center;color:var(--ink);box-shadow:var(--shadow2)}
+.qr-box #qr{width:170px;height:170px;margin:0 auto}
+.qr-box #qr img,.qr-box #qr canvas{width:170px!important;height:170px!important}
+.qr-box small{display:block;margin-top:8px;font-size:12.5px;color:var(--ink3)}
+.apk-link{display:inline-block;margin-top:14px;font-size:13px;color:#fff;opacity:.9}
+@media(max-width:820px){.app-band{grid-template-columns:1fr;padding:28px 20px;border-radius:22px}.qr-box{display:none}}
+
+/* ── Info + footer ────────────────────── */
+.info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px}
+.info{border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px}
+.info h3{font-size:14px;color:var(--ink3);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+.info p{font-size:16px;font-weight:600;margin-top:6px}
+.info p small{display:block;font-weight:400;color:var(--ink3);font-size:13px}
+@media(max-width:820px){.info-grid{grid-template-columns:1fr}}
+footer{background:#1c140e;color:#cdbfb2;padding:40px 0 calc(28px + env(safe-area-inset-bottom));margin-top:56px;font-size:13.5px}
+.foot{display:flex;flex-wrap:wrap;gap:28px;justify-content:space-between}
+footer .logo{color:#fff}
+footer a{color:#cdbfb2;text-decoration:none}
+footer a:hover{color:#fff}
+.foot-links{display:flex;flex-direction:column;gap:6px}
+.legal{margin-top:24px;padding-top:18px;border-top:1px solid #3a2c22;font-size:12px;color:#9b8b7e}
+
+/* ── Mobile sticky CTA ───────────────── */
+.sticky-cta{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:60;display:none;gap:10px;transform:translateY(140%);transition:transform .25s}
+.sticky-cta.show{transform:none}
+.sticky-cta .btn{flex:1;padding:14px;font-size:15px;border-radius:14px}
+@media(max-width:820px){.sticky-cta{display:flex}}
+</style>
+</head>
+<body>
+
+<header id="hdr">
+  <div class="wrap nav">
+    <a class="logo" href="#top"><i>S</i>Swadmahal</a>
+    <nav class="nav-links">
+      <a href="#restaurants">Restaurants</a>
+      <a href="#offers">Offers</a>
+      <a href="#dishes">Menu</a>
+      <a href="#app">Get the app</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <a class="btn btn-brand get-app" href="/get/">Order now</a>
+  </div>
+</header>
+
+<!-- ── Hero ───────────────────────────────────────── -->
+<section class="hero" id="top">
+  <div class="hero-bg"></div>
+  <div class="wrap">
+    <div class="pill-row">
+      <span class="pill"><span class="dot" id="statusDot"></span><span id="statusText">Checking if we're open…</span></span>
+      <span class="pill">★ <span id="ratingText">4.7</span> from customers</span>
+      <span class="pill">📍 Tarakeswar</span>
+    </div>
+    <h1>3 kitchens. <em>1 app.</em><br>Hot food at your door.</h1>
+    <p class="lead">Biryani, thalis, tandoor, Chinese and pure-veg from Swadmahal, Yum Veg and Oye Tandoors. Delivered by our own riders.
+      <span class="bn">স্বাদমহল, ইয়াম ভেজ আর ওয়ে তন্দুরস — এক অ্যাপে, গরম গরম বাড়িতে।</span></p>
+
+    <div class="stores">
+      <a class="store" href="https://play.google.com/store/apps/details?id=com.sbzcafe.swadmahal" target="_blank" rel="noopener" aria-label="Get it on Google Play">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#00d7fe" d="M3.6 2.2c-.3.3-.4.7-.4 1.2v17.2c0 .5.1.9.4 1.2l.1.1 9.6-9.6v-.2L3.7 2.1z"/><path fill="#ffce00" d="M16.5 15.5l-3.2-3.2v-.2l3.2-3.2.1.1 3.8 2.2c1.1.6 1.1 1.6 0 2.2l-3.8 2.2z"/><path fill="#ff3a44" d="M16.6 15.4l-3.3-3.3-9.7 9.7c.4.4.9.4 1.6.1l11.4-6.5"/><path fill="#00f076" d="M16.6 8.8L5.2 2.3c-.7-.4-1.2-.3-1.6.1l9.7 9.7z"/></svg>
+        <span><small>GET IT ON</small><b>Google Play</b></span>
+      </a>
+      <a class="store" href="https://apps.apple.com/in/app/swadmahal/id6835446203" target="_blank" rel="noopener" aria-label="Download on the App Store">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M16.4 12.7c0-2.5 2-3.7 2.1-3.8-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9C6.1 7 4.5 8 3.6 9.6c-1.8 3.1-.5 7.8 1.3 10.3.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4.4zM13.9 5.3c.7-.9 1.2-2 1-3.2-1 0-2.2.7-3 1.5-.6.7-1.2 1.9-1 3.1 1.1.1 2.3-.6 3-1.4z"/></svg>
+        <span><small>Download on the</small><b>App Store</b></span>
+      </a>
+    </div>
+    <p class="hero-alt">No app? <a href="https://wa.me/919749083818?text=Hi%2C%20I%27d%20like%20to%20place%20an%20order" target="_blank" rel="noopener">Order on WhatsApp</a> or call <a href="tel:+919749083818">97490 83818</a></p>
+
+    <div class="offer-flag" id="heroOffer">
+      <span class="tag">50% OFF</span>
+      <span>on your first app order · up to ₹100</span>
+    </div>
+  </div>
+</section>
+
+<!-- ── What you can do ───────────────────────────── -->
+<section class="options">
+  <div class="wrap opt-grid">
+    <a class="opt get-app" href="/get/">
+      <div class="ph" data-img="Biryani"></div>
+      <div class="tx"><h3>Order online</h3><p>Delivered home, track your rider live</p></div>
+    </a>
+    <a class="opt" href="#restaurants">
+      <div class="ph" data-img="Thali"></div>
+      <div class="tx"><h3>Dine in</h3><p>Visit us, scan the QR on your table</p></div>
+    </a>
+    <a class="opt" href="https://wa.me/919749083818?text=Hi%2C%20I%27d%20like%20to%20place%20an%20order" target="_blank" rel="noopener">
+      <div class="ic" style="background:#e9fbef">💬</div>
+      <div class="tx"><h3>WhatsApp order</h3><p>Send us your order, no app needed</p></div>
+    </a>
+    <a class="opt" href="tel:+919749083818">
+      <div class="ic" style="background:#fff1e6">📞</div>
+      <div class="tx"><h3>Call to order</h3><p>97490 83818 · 11 AM – 11 PM</p></div>
+    </a>
+  </div>
+</section>
+
+<!-- ── Offers ────────────────────────────────────── -->
+<section id="offers">
+  <div class="wrap">
+    <h2>Offers today</h2>
+    <p class="sub">Applied in the app automatically. The cart picks the best one for you.
+      <span class="bn">অ্যাপে সেরা অফারটি নিজে থেকেই লেগে যায়।</span></p>
+    <div class="offers-row" id="offersRow">
+      <div class="offer skel"></div><div class="offer skel"></div><div class="offer skel"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Restaurants ───────────────────────────────── -->
+<section id="restaurants" style="padding-top:8px">
+  <div class="wrap">
+    <h2>Our restaurants</h2>
+    <p class="sub">One kitchen, three menus. Order from more than one in the same cart.
+      <span class="bn">একই কার্টে একাধিক রেস্টুরেন্ট থেকে অর্ডার করুন।</span></p>
+    <div class="rest-grid" id="restGrid"></div>
+  </div>
+</section>
+
+<!-- ── Dishes ────────────────────────────────────── -->
+<section id="dishes" style="padding-top:8px">
+  <div class="wrap">
+    <div class="dish-head">
+      <div>
+        <h2>Popular dishes</h2>
+        <p class="sub">Prices as in the app, before your offer.</p>
+      </div>
+      <div class="tabs" id="tabs"></div>
+    </div>
+    <div class="dish-grid" id="dishGrid"></div>
+    <div class="more"><a class="btn btn-brand get-app" href="/get/">See the full menu in the app →</a></div>
+  </div>
+</section>
+
+<!-- ── Why ───────────────────────────────────────── -->
+<section class="why">
+  <div class="wrap">
+    <h2>Why order on the Swadmahal app</h2>
+    <div class="why-grid">
+      <div class="why-card"><div class="ic">🛵</div><h3>Our own riders</h3><p>Straight from our kitchen to you. Follow the rider live on a map.</p></div>
+      <div class="why-card"><div class="ic">🎁</div><h3>Offers made for you</h3><p>50% off the first order, then offers and free items as you order more.</p></div>
+      <div class="why-card"><div class="ic">💵</div><h3>Pay your way</h3><p>Cash on delivery or UPI. No surprise charges at checkout.</p></div>
+      <div class="why-card"><div class="ic">🍲</div><h3>3 menus, 1 cart</h3><p>Mix biryani from Swadmahal with kebabs from Oye Tandoors.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── How it works ──────────────────────────────── -->
+<section>
+  <div class="wrap">
+    <h2>Order in 3 steps</h2>
+    <div class="steps">
+      <div class="step"><h3>Get the app</h3><p>Free on Google Play and the App Store. Log in with your phone number.</p></div>
+      <div class="step"><h3>Fill your cart</h3><p>Pick from three menus. The best offer is applied for you.</p></div>
+      <div class="step"><h3>Track & enjoy</h3><p>Watch your food being cooked, then your rider on the map.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ── App band ──────────────────────────────────── -->
+<section id="app" style="padding-top:0">
+  <div class="wrap">
+    <div class="app-band">
+      <div>
+        <h2>Get the Swadmahal app</h2>
+        <p>50% off your first order, up to ₹100. Live tracking, saved addresses and reorder in one tap.</p>
+        <p class="bn" style="opacity:.85">প্রথম অর্ডারে ৫০% ছাড় (সর্বোচ্চ ₹১০০)।</p>
+        <div class="stores">
+          <a class="store" href="https://play.google.com/store/apps/details?id=com.sbzcafe.swadmahal" target="_blank" rel="noopener" aria-label="Get it on Google Play">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#00d7fe" d="M3.6 2.2c-.3.3-.4.7-.4 1.2v17.2c0 .5.1.9.4 1.2l.1.1 9.6-9.6v-.2L3.7 2.1z"/><path fill="#ffce00" d="M16.5 15.5l-3.2-3.2v-.2l3.2-3.2.1.1 3.8 2.2c1.1.6 1.1 1.6 0 2.2l-3.8 2.2z"/><path fill="#ff3a44" d="M16.6 15.4l-3.3-3.3-9.7 9.7c.4.4.9.4 1.6.1l11.4-6.5"/><path fill="#00f076" d="M16.6 8.8L5.2 2.3c-.7-.4-1.2-.3-1.6.1l9.7 9.7z"/></svg>
+            <span><small>GET IT ON</small><b>Google Play</b></span>
+          </a>
+          <a class="store" href="https://apps.apple.com/in/app/swadmahal/id6835446203" target="_blank" rel="noopener" aria-label="Download on the App Store">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M16.4 12.7c0-2.5 2-3.7 2.1-3.8-1.2-1.7-3-1.9-3.6-2-1.5-.2-3 .9-3.8.9s-2-.9-3.3-.9C6.1 7 4.5 8 3.6 9.6c-1.8 3.1-.5 7.8 1.3 10.3.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8s2 .8 3.3.8c1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.8-1.1-2.8-4.4zM13.9 5.3c.7-.9 1.2-2 1-3.2-1 0-2.2.7-3 1.5-.6.7-1.2 1.9-1 3.1 1.1.1 2.3-.6 3-1.4z"/></svg>
+            <span><small>Download on the</small><b>App Store</b></span>
+          </a>
+        </div>
+        <a class="apk-link" href="/app/swadmahal.apk" download="swadmahal.apk">Can't use Google Play? Download the Android app directly</a>
+      </div>
+      <div class="qr-box">
+        <div id="qr"></div>
+        <small>Scan with your phone camera</small>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── Info ──────────────────────────────────────── -->
+<section id="contact" style="padding-top:0">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <div class="info-grid">
+      <div class="info"><h3>Open</h3><p id="hours">11:00 AM – 11:00 PM<small>Every day</small></p></div>
+      <div class="info"><h3>Minimum order</h3><p id="minOrder">₹99<small>For home delivery</small></p></div>
+      <div class="info"><h3>Need help?</h3><p><a href="tel:+919749083818" style="text-decoration:none">97490 83818</a><small>Call or <a href="https://wa.me/919749083818" target="_blank" rel="noopener">WhatsApp</a> us</small></p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="logo" href="#top"><i>S</i>Swadmahal</a>
+        <p style="margin-top:10px;max-width:300px">Swadmahal · Yum Veg · Oye Tandoors.<br>Home delivery in Tarakeswar.</p>
+      </div>
+      <div class="foot-links">
+        <b style="color:#fff">Order</b>
+        <a href="https://play.google.com/store/apps/details?id=com.sbzcafe.swadmahal" target="_blank" rel="noopener">Google Play</a>
+        <a href="https://apps.apple.com/in/app/swadmahal/id6835446203" target="_blank" rel="noopener">App Store</a>
+        <a href="https://wa.me/919749083818" target="_blank" rel="noopener">WhatsApp</a>
+      </div>
+      <div class="foot-links">
+        <b style="color:#fff">About</b>
+        <a href="/download">How to install (Android)</a>
+        <a href="/privacy-policy">Privacy policy</a>
+      </div>
+    </div>
+    <div class="legal">© <span id="yr">2026</span> Swadmahal · FSSAI Lic. No. 22826095000003</div>
+  </div>
+</footer>
+
+<div class="sticky-cta" id="sticky">
+  <a class="btn btn-brand get-app" href="/get/">Get the app · 50% off</a>
+  <a class="btn btn-wa" href="https://wa.me/919749083818?text=Hi%2C%20I%27d%20like%20to%20place%20an%20order" target="_blank" rel="noopener" aria-label="Order on WhatsApp" style="flex:0 0 56px">💬</a>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(function(){
+  const API = '/v1';
+  const PLAY = 'https://play.google.com/store/apps/details?id=com.sbzcafe.swadmahal';
+  const IOS = 'https://apps.apple.com/in/app/swadmahal/id6835446203';
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  const storeUrl = isIOS ? IOS : isAndroid ? PLAY : null;
+
+  // "Get the app" buttons: straight to the right store on phones, to the download band on computers.
+  document.querySelectorAll('.get-app').forEach(a => {
+    if (storeUrl) { a.href = storeUrl; a.target = '_blank'; a.rel = 'noopener'; }
+    else a.href = '#app';
+  });
+
+  document.getElementById('yr').textContent = new Date().getFullYear();
+  const hdr = document.getElementById('hdr'), sticky = document.getElementById('sticky');
+  addEventListener('scroll', () => {
+    hdr.classList.toggle('scrolled', scrollY > 10);
+    sticky.classList.toggle('show', scrollY > 520);
+  }, {passive: true});
+
+  try { new QRCode(document.getElementById('qr'), {text: 'https://sastabazaarcafe.in/get/', width: 170, height: 170, colorDark: '#1c1c1c'}); } catch (e) {}
+
+  const get = p => fetch(API + p, {headers: {Accept: 'application/json'}}).then(r => r.ok ? r.json() : null).catch(() => null);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const rupee = n => '₹' + Math.round(Number(n) || 0);
+
+  // ── Open / closed, hours, minimum order
+  get('/outlet/status').then(s => {
+    const dot = document.getElementById('statusDot'), txt = document.getElementById('statusText');
+    if (!s) { txt.textContent = 'Open 11 AM – 11 PM'; return; }
+    dot.className = 'dot ' + (s.open ? 'open' : 'closed');
+    txt.textContent = s.open ? 'Open now · taking orders' : 'Closed now · opens ' + (s.hoursLabel || '').split('–')[0].trim();
+    if (s.hoursLabel) document.getElementById('hours').innerHTML = esc(s.hoursLabel) + '<small>Every day</small>';
+    if (s.minOrderEnabled && s.minOrder) document.getElementById('minOrder').innerHTML = rupee(s.minOrder) + '<small>For home delivery</small>';
+  });
+  get('/feedback/summary').then(r => {
+    if (r && r.average) document.getElementById('ratingText').textContent = Number(r.average).toFixed(1) + (r.count ? ` (${r.count} reviews)` : '');
+  });
+
+  // ── Menu, restaurants, dishes
+  const COLORS = ['linear-gradient(135deg,#e65c00,#ff9a52)','linear-gradient(135deg,#1f8a3b,#5cc97a)','linear-gradient(135deg,#7b2ff7,#b06bff)','linear-gradient(135deg,#c2185b,#ff5c8d)','linear-gradient(135deg,#00796b,#26c6b0)','linear-gradient(135deg,#283593,#5c6bc0)'];
+  let items = [], outlets = [], current = 'all';
+  const PICKS = ['biryani','thali','tikka','kebab','butter masala','chilli chicken','tandoori','roll','momo','chowmein','paneer','pizza','fried rice','naan','combo'];
+  function popular(list, n) {
+    const withImg = list.filter(i => i.image && i.active && !i.outOfStock && !/water|bottle|ml\)|cold drink|thums|coke|sprite|pepsi/i.test(i.name) && i.category !== 'Beverages');
+    const out = [], seen = new Set();
+    for (const k of PICKS) for (const i of withImg) {
+      if (out.length >= n) break;
+      if (!seen.has(i.id) && i.name.toLowerCase().includes(k)) { out.push(i); seen.add(i.id); break; }
+    }
+    for (const i of withImg) { if (out.length >= n) break; if (!seen.has(i.id)) { out.push(i); seen.add(i.id); } }
+    return out;
+  }
+  function imgFor(word, outlet) {
+    const w = word.toLowerCase();
+    const it = items.find(i => i.image && (!outlet || i.outlet === outlet) && i.name.toLowerCase().includes(w));
+    return it ? it.image : null;
+  }
+  function renderDishes() {
+    const list = current === 'all' ? items : items.filter(i => i.outlet === current);
+    const name = id => (outlets.find(o => o.id === id) || {}).name || '';
+    const picked = popular(list, 8);
+    document.getElementById('dishGrid').innerHTML = picked.map(i => `
+      <div class="dish">
+        <div class="ph" style="background-image:url('${esc(i.image)}')"></div>
+        <div class="tx">
+          <h4><span class="vd ${i.isVeg === false ? 'nv' : ''}"></span>${esc(i.name)}</h4>
+          <div class="meta">${esc(name(i.outlet))}</div>
+          <div class="row">
+            <span class="price">${rupee(i.price)}${i.priceBeforeDiscount > i.price ? `<s>${rupee(i.priceBeforeDiscount)}</s>` : ''}</span>
+            <a class="add get-app" href="${storeUrl || '#app'}" ${storeUrl ? 'target="_blank" rel="noopener"' : ''}>ADD</a>
+          </div>
+        </div>
+      </div>`).join('') || '<p class="sub">Menu is loading…</p>';
+  }
+  function renderTabs() {
+    const tabs = [{id: 'all', name: 'All'}, ...outlets.map(o => ({id: o.id, name: o.name.replace(' Restaurant', '')}))];
+    document.getElementById('tabs').innerHTML = tabs.map(t =>
+      `<button class="tab ${t.id === current ? 'on' : ''}" data-id="${esc(t.id)}">${esc(t.name)}</button>`).join('');
+    document.querySelectorAll('.tab').forEach(b => b.onclick = () => select(b.dataset.id, false));
+  }
+  function select(id, scroll) {
+    current = id;
+    renderTabs(); renderDishes();
+    document.querySelectorAll('.rest').forEach(r => r.classList.toggle('active', r.dataset.id === id));
+    if (scroll) document.getElementById('dishes').scrollIntoView({behavior: 'smooth'});
+  }
+  function renderOutlets() {
+    const HERO = {swadmahal: 'biryani', 'yum-veg': 'paneer', 'oye-tandoors': 'tikka'};
+    document.getElementById('restGrid').innerHTML = outlets.map(o => {
+      const count = items.filter(i => i.outlet === o.id).length;
+      const img = imgFor(HERO[o.id] || '', o.id) || o.logo || (popular(items.filter(i => i.outlet === o.id), 1)[0] || {}).image;
+      return `<button class="rest" data-id="${esc(o.id)}">
+        <div class="ph" style="${img ? `background-image:url('${esc(img)}')` : ''}">
+          ${o.vegOnly ? '<span class="veg">● PURE VEG</span>' : ''}
+          ${count ? `<span class="badge">${count} dishes</span>` : ''}
+        </div>
+        <div class="tx">
+          <div class="top"><h3>${esc(o.name)}</h3>${o.rating ? `<span class="rating">${Number(o.rating).toFixed(1)} ★</span>` : ''}</div>
+          <p>${esc(o.tagline || '')}</p>
+        </div>
+      </button>`;
+    }).join('');
+    document.querySelectorAll('.rest').forEach(b => b.onclick = () => select(b.dataset.id, true));
+  }
+  Promise.all([get('/outlets'), get('/menu/items?channel=online')]).then(([o, m]) => {
+    outlets = (o || []).filter(x => x.active !== false).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    items = (m || []).filter(i => i.active !== false);
+    if (!outlets.length) outlets = [{id: 'swadmahal', name: 'Swadmahal', tagline: 'North Indian · Thalis & Biryani · Tandoor'}];
+    renderOutlets(); renderTabs(); renderDishes();
+    document.querySelectorAll('.opt .ph[data-img]').forEach(el => {
+      const u = imgFor(el.dataset.img); if (u) el.style.backgroundImage = `url('${u}')`;
+    });
+    loadOffers();
+  });
+
+  // ── Offers (same list the app shows) + free items
+  function loadOffers() {
+    Promise.all([get('/promo-codes/for-me'), get('/freebies')]).then(([offers, free]) => {
+      const name = id => id ? ((outlets.find(o => o.id === id) || {}).name || '').replace(' Restaurant', '') : 'All restaurants';
+      const cards = [];
+      (offers || []).forEach((p, idx) => {
+        const head = p.headline || p.title || (p.discountPercent ? `${p.discountPercent}% OFF` : p.flatRupees ? `₹${p.flatRupees} OFF` : p.freeDelivery ? 'FREE DELIVERY' : 'OFFER');
+        const bits = [];
+        if (p.firstOrderOnly) bits.push('First app order');
+        if (p.minOrderValue > 0) bits.push(`above ${rupee(p.minOrderValue)}`);
+        if (p.discountPercent && p.capRupees) bits.push(`up to ${rupee(p.capRupees)}`);
+        const sub = p.subtitle || p.description || bits.join(' · ');
+        cards.push(`<div class="offer" style="background:${COLORS[idx % COLORS.length]}">
+          <div><div class="big">${esc(head)}</div><div class="small">${esc(sub)}</div></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span class="small" style="opacity:.85">${esc(name(p.outletId))}</span>
+            ${p.code ? `<span class="code">${esc(p.code)}</span>` : ''}
+          </div></div>`);
+      });
+      (free || []).filter(f => f.active && f.itemAvailable !== false).forEach(f => {
+        cards.push(`<div class="offer free">
+          ${f.image ? `<img src="${esc(f.image)}" alt="" loading="lazy">` : ''}
+          <div><div class="big">FREE ${esc(f.itemName)}</div>
+          <div class="small" style="color:var(--ink3)">On ${esc(name(f.outletId))} orders above ${rupee(f.minOrder)}${f.firstOrderOnly ? ' · first order' : ''}</div></div></div>`);
+      });
+      const row = document.getElementById('offersRow');
+      if (cards.length) row.innerHTML = cards.join('');
+      else row.innerHTML = '<div class="offer" style="background:' + COLORS[0] + '"><div class="big">50% OFF</div><div class="small">Your first app order · up to ₹100</div></div>';
+      const welcome = (offers || []).find(p => p.firstOrderOnly && p.discountPercent);
+      if (welcome) document.querySelector('#heroOffer').innerHTML =
+        `<span class="tag">${welcome.discountPercent}% OFF</span><span>on your first app order${welcome.capRupees ? ` · up to ${rupee(welcome.capRupees)}` : ''}</span>`;
+    });
+  }
+})();
+</script>
+</body>
+</html>
