@@ -1,0 +1,8 @@
+[Unit]
+Description=Demo restaurant: new made-up orders and moving old ones along
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /root/swadmahal_demo/simulator.py
+StandardOutput=append:/root/swadmahal_demo/sim.log
+StandardError=append:/root/swadmahal_demo/sim.log

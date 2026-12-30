@@ -1,0 +1,8 @@
+[Unit]
+Description=Rebuild the demo restaurant's made-up data
+
+[Service]
+Type=oneshot
+ExecStart=/root/swadmahal_demo/reset_demo.sh
+StandardOutput=append:/root/swadmahal_demo/reset.log
+StandardError=append:/root/swadmahal_demo/reset.log

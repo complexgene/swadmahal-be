@@ -1,0 +1,15 @@
+[Unit]
+Description=Swadmahal DEMO backend (made-up data, database swadmahal_demo)
+After=network.target mariadb.service
+
+[Service]
+EnvironmentFile=/root/swadmahal_demo/.env.demo
+# Same jar as the real backend, so the demo always runs the current version.
+ExecStart=/usr/bin/java -Xmx320m -Xms64m -Dspring.profiles.active=prod -jar /root/swadmahal_app/swadmahal.jar
+WorkingDirectory=/root/swadmahal_demo
+StandardOutput=append:/root/swadmahal_demo/demo.log
+StandardError=append:/root/swadmahal_demo/demo.log
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

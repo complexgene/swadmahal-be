@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly demo reset (04:00 IST)
+
+[Timer]
+OnCalendar=*-*-* 22:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
