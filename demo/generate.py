@@ -388,10 +388,11 @@ def main():
                                last_latitude=a.lat + rnd.uniform(-0.01, 0.01), last_longitude=a.lng + rnd.uniform(-0.01, 0.01),
                                location_updated_at=now - dt.timedelta(hours=5, minutes=30 + rnd.randint(1, 30)),
                                last_seen_at=now - dt.timedelta(hours=5, minutes=30 + rnd.randint(1, 30)),
-                               fcm_token=None, email=None))
+                               fcm_token=None, email=f"rider{r['id']}@demo.example"))
     out.add("riders", dict(id=len(out_riders) + 1, name="Naba Biswas", phone="9000020099", status="OFFLINE",
                            total_earnings=0.0, is_active=True, is_approved=False, verification_status="PENDING",
-                           created_at=now - dt.timedelta(days=1, hours=5, minutes=30), fcm_token=None, email=None,
+                           created_at=now - dt.timedelta(days=1, hours=5, minutes=30), fcm_token=None,
+                           email="rider-new@demo.example",
                            last_latitude=None, last_longitude=None, location_updated_at=None, last_seen_at=None))
     out.emit()
 
