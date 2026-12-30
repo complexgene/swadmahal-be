@@ -62,6 +62,8 @@ public class ProfitFloorController {
         }
         out.put("outlets", list);
         out.put("ladderEnabled", ladder.enabled());
+        out.put("ladderRotation", ladder.rotationOn());
+        out.put("ladderToday", ladder.today().label());
         return out;
     }
 
@@ -88,12 +90,32 @@ public class ProfitFloorController {
         }
     }
 
-    /** PATCH /v1/profit-floor/ladder {enabled} — outlet offers on/off (re-sized right away). */
+    /**
+     * PATCH /v1/profit-floor/ladder {enabled?, rotation?, variant?} — shop offers on/off,
+     * daily rotation of offer sets on/off, and the set to keep while rotation is off.
+     */
     @PatchMapping("/ladder")
     public Map<String, Object> ladder(@RequestBody Map<String, Object> body) {
         if (body.get("enabled") instanceof Boolean b) ladder.setEnabled(b);
-        else ladder.sync();
-        return Map.of("ok", true, "enabled", ladder.enabled());
+        if (body.get("rotation") instanceof Boolean || body.get("variant") != null) {
+            ladder.setRotation(body.get("rotation") instanceof Boolean r ? r : null,
+                    body.get("variant") == null ? null : body.get("variant").toString());
+        } else if (!(body.get("enabled") instanceof Boolean)) {
+            ladder.sync();
+        }
+        return rotation();
+    }
+
+    /** GET /v1/profit-floor/ladder/rotation — today's set, rotation on/off, all sets and how each did. */
+    @GetMapping("/ladder/rotation")
+    public Map<String, Object> rotation() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("enabled", ladder.enabled());
+        m.put("rotation", ladder.rotationOn());
+        com.swadmahal.service.OfferLadder.Variant v = ladder.today();
+        m.put("today", Map.of("variant", v.name(), "label", v.label(), "description", v.description()));
+        m.put("results", ladder.results(63));
+        return m;
     }
 
     /** PATCH /v1/profit-floor/outlets/{id} {costLike: "swadmahal" | null} — use another outlet's costing. */

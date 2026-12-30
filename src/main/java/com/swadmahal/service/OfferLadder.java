@@ -28,13 +28,8 @@ import java.util.Map;
 public class OfferLadder {
 
     public static final String SOURCE = "LADDER";
-    // Three clear steps per outlet (customers saw up to 11 offers per outlet — too many).
-    // Together with one welcome offer and free delivery, an outlet shows at most 5.
-    static final int[] MINIMUMS = {199, 299, 499};
+    /** Flat steps of a set never exceed this many. */
     static final int MAX_FLAT = 3;
-    /** "% off" rungs on top of the flat ones — off: the flat steps say the same more simply. */
-    static final boolean PERCENT_RUNGS = false;
-    static final int[] PCT_MINIMUMS = {149, 199, 249, 299};
     static final int[] PERCENTS = {30, 25, 20, 15, 10};
     static final int MIN_FLAT = 20;
 
@@ -47,6 +42,123 @@ public class OfferLadder {
 
     /** One rung: flat (percent 100, cap = ₹ off) or percent (percent, cap). */
     public record Rung(String ruleKey, int percent, int cap, int minOrder) {}
+
+    /**
+     * A style of shop offers. Sets rotate daily (business day starts 4 am IST) so
+     * we can see which brings more orders; every amount is still sized by the
+     * profit floor. [flat]: minimums for "₹X OFF above ₹Y"; [pct]: minimums for
+     * "N% OFF up to ₹Z".
+     */
+    public record Variant(String name, String label, String description, int[] flat, int[] pct) {}
+
+    public static final List<Variant> VARIANTS = List.of(
+            new Variant("A", "Flat steps", "₹X OFF above ₹199 / ₹299 / ₹499", new int[]{199, 299, 499}, new int[]{}),
+            new Variant("B", "Low entry", "₹X OFF above ₹159 / ₹249 / ₹399 — easier to reach", new int[]{159, 249, 399}, new int[]{}),
+            new Variant("C", "Percent", "N% OFF above ₹199 and ₹349, ₹X OFF above ₹499", new int[]{499}, new int[]{199, 349}));
+
+    static Variant variant(String name) {
+        return VARIANTS.stream().filter(v -> v.name().equals(name)).findFirst().orElse(VARIANTS.get(0));
+    }
+
+    /** The business day (4 am IST to 4 am) a moment belongs to. */
+    static java.time.LocalDate businessDay(java.time.LocalDateTime istTime) {
+        return istTime.minusHours(4).toLocalDate();
+    }
+
+    /** Set shown on [day]: rotating through A/B/C, or the fixed one when rotation is off. */
+    Variant variantFor(java.time.LocalDate day) {
+        if (!rotationOn()) return variant(fixedVariant());
+        return VARIANTS.get((int) Math.floorMod(day.toEpochDay(), VARIANTS.size()));
+    }
+
+    public Variant today() {
+        return variantFor(businessDay(java.time.LocalDateTime.now(FunnelService.IST)));
+    }
+
+    public boolean rotationOn() {
+        try {
+            Boolean b = jdbc.queryForObject("SELECT ladder_rotation FROM profit_floor_config WHERE id = 1", Boolean.class);
+            return b == null || b;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    String fixedVariant() {
+        try {
+            String v = jdbc.queryForObject("SELECT ladder_variant FROM profit_floor_config WHERE id = 1", String.class);
+            return v == null ? "A" : v;
+        } catch (Exception e) {
+            return "A";
+        }
+    }
+
+    /** Rotation on/off; [fixed] = the set to keep showing while it's off. Re-sizes right away. */
+    public void setRotation(Boolean on, String fixed) {
+        if (on != null) jdbc.update("UPDATE profit_floor_config SET ladder_rotation = ? WHERE id = 1", on);
+        if (fixed != null) jdbc.update("UPDATE profit_floor_config SET ladder_variant = ? WHERE id = 1", variant(fixed).name());
+        sync();
+    }
+
+    @jakarta.annotation.PostConstruct
+    void initRotation() {
+        try {
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS ladder_rotation BOOLEAN NOT NULL DEFAULT TRUE");
+            jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS ladder_variant VARCHAR(2) NOT NULL DEFAULT 'A'");
+            jdbc.execute("""
+                    CREATE TABLE IF NOT EXISTS ladder_days (
+                      day DATE PRIMARY KEY,
+                      variant VARCHAR(2) NOT NULL
+                    ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci""");
+        } catch (Exception e) {
+            log.warn("[OfferLadder] rotation setup: {}", e.toString());
+        }
+    }
+
+    /**
+     * How each set did, over the days it was shown (last [days] days): visitors
+     * (app opens), online orders, orders that used a shop offer, sales, discount.
+     */
+    public List<Map<String, Object>> results(int days) {
+        java.time.LocalDate from = businessDay(java.time.LocalDateTime.now(FunnelService.IST)).minusDays(days);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Variant v : VARIANTS) {
+            List<java.time.LocalDate> shown = jdbc.queryForList(
+                    "SELECT day FROM ladder_days WHERE variant = ? AND day >= ? ORDER BY day", java.time.LocalDate.class, v.name(), from);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("variant", v.name());
+            m.put("label", v.label());
+            m.put("description", v.description());
+            m.put("days", shown.size());
+            long visitors = 0, orders = 0, offerOrders = 0;
+            double sales = 0, discount = 0;
+            for (java.time.LocalDate d : shown) {
+                java.time.LocalDateTime start = d.atTime(4, 0), end = start.plusDays(1);
+                Long vis = jdbc.queryForObject("SELECT COUNT(DISTINCT visitor_id) FROM funnel_events WHERE stage = 'APP_OPEN' "
+                        + "AND created_at >= ? AND created_at < ?", Long.class, start, end);
+                visitors += vis == null ? 0 : vis;
+                Map<String, Object> r = jdbc.queryForMap("""
+                        SELECT COUNT(*) n, COALESCE(SUM(order_amount), 0) sales,
+                               SUM(promo_source = 'LADDER') offer_n,
+                               COALESCE(SUM(CASE WHEN promo_source = 'LADDER' THEN promo_discount END), 0) disc
+                        FROM orders WHERE COALESCE(order_type, 'ONLINE') = 'ONLINE' AND order_status <> 'CANCELLED'
+                          AND order_date >= ? AND order_date < ? AND mobile_number <> '9999999999'""", start, end);
+                orders += ((Number) r.get("n")).longValue();
+                offerOrders += r.get("offer_n") == null ? 0 : ((Number) r.get("offer_n")).longValue();
+                sales += ((Number) r.get("sales")).doubleValue();
+                discount += ((Number) r.get("disc")).doubleValue();
+            }
+            m.put("visitors", visitors);
+            m.put("orders", orders);
+            m.put("offerOrders", offerOrders);
+            m.put("sales", Math.round(sales));
+            m.put("discount", Math.round(discount));
+            m.put("avgOrder", orders == 0 ? 0 : Math.round(sales / orders));
+            m.put("ordersPer100Visitors", visitors == 0 ? 0 : Math.round(1000.0 * orders / visitors) / 10.0);
+            out.add(m);
+        }
+        return out;
+    }
 
     public boolean enabled() {
         try {
@@ -91,31 +203,35 @@ public class OfferLadder {
         return Math.min(v * ratio - gap - v * keepPct / 100.0, v * capPct / 100.0 - gap);
     }
 
-    /** The rungs for an outlet with margin share [ratio]. */
+    /** The rungs for an outlet with margin share [ratio] (set A). */
     static List<Rung> rungs(String outletId, double ratio, double gap, int minProfit, int capPct) {
+        return rungs(outletId, ratio, gap, minProfit, capPct, VARIANTS.get(0));
+    }
+
+    /** The rungs of set [v] for an outlet with margin share [ratio]. */
+    static List<Rung> rungs(String outletId, double ratio, double gap, int minProfit, int capPct, Variant v) {
         List<Rung> out = new ArrayList<>();
         if (ratio <= 0.05) return out;
-        String key = "L:" + outletId.substring(0, Math.min(12, outletId.length())) + ":";
+        String key = "L:" + outletId.substring(0, Math.min(12, outletId.length())) + ":"
+                + (v.name().equals("A") ? "" : v.name() + ":");
+        // "N% OFF up to ₹Z" rungs of this set, capped where a ₹699 order still fits.
+        int pctCap = nine(allow(699, ratio, gap, minProfit, capPct));
+        int lastPct = 0;
+        for (int min : v.pct()) {
+            Rung r = percent(key, ratio, gap, minProfit, capPct, pctCap, min);
+            if (r != null && r.percent() > lastPct) {
+                out.add(new Rung(key + "P" + min, r.percent(), r.cap(), min));
+                lastPct = r.percent();
+            }
+        }
         int last = 0;
-        for (int min : MINIMUMS) {
+        for (int min : v.flat()) {
             if (out.size() >= MAX_FLAT) break;
             int off = nine(allow(min, ratio, gap, minProfit, capPct));
             if (off < MIN_FLAT || off <= last + 9) continue;
             out.add(new Rung(key + "F" + min, 100, off, min));
             last = off;
         }
-        // Percent offers: the biggest % at the lowest minimum where one fits, and the
-        // biggest that fits by ₹299 — each capped where a ₹699 order still fits.
-        int cap = nine(allow(699, ratio, gap, minProfit, capPct));
-        Rung low = null, big = null;
-        for (int min : PCT_MINIMUMS) {
-            Rung r = percent(key, ratio, gap, minProfit, capPct, cap, min);
-            if (r == null) continue;
-            if (low == null) low = r;
-            if (big == null || r.percent() > big.percent()) big = r;
-        }
-        if (PERCENT_RUNGS && low != null) out.add(low);
-        if (PERCENT_RUNGS && big != null && big.percent() > low.percent()) out.add(big);
         return out;
     }
 
@@ -144,14 +260,25 @@ public class OfferLadder {
         double gap = worstDeliveryGap();
         ProfitFloor.Settings s = floor.settings();
         Map<String, Double> ratio = floor.marginRatio();
+        Variant v = today();
         for (OutletBrandService.Outlet o : outlets.active()) {
-            out.put(o.id(), rungs(o.id(), ratio.getOrDefault(o.id(), 0.0), gap, floor.policy().regularKeepPct(), s.maxDiscountPct()));
+            out.put(o.id(), rungs(o.id(), ratio.getOrDefault(o.id(), 0.0), gap, floor.policy().regularKeepPct(),
+                    s.maxDiscountPct(), v));
         }
         return out;
     }
 
     public synchronized void sync() {
         boolean on = enabled() && !budget.status().usedUp();
+        if (on) {
+            // Remember which set ran on which day, for the results.
+            try {
+                jdbc.update("INSERT INTO ladder_days (day, variant) VALUES (?, ?) ON DUPLICATE KEY UPDATE variant = VALUES(variant)",
+                        businessDay(java.time.LocalDateTime.now(FunnelService.IST)), today().name());
+            } catch (Exception e) {
+                log.debug("[OfferLadder] could not log today's set: {}", e.toString());
+            }
+        }
         Map<String, Rung> want = new LinkedHashMap<>();
         Map<String, String> outletOf = new LinkedHashMap<>();
         if (on) {
