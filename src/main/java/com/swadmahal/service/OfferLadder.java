@@ -28,9 +28,12 @@ import java.util.Map;
 public class OfferLadder {
 
     public static final String SOURCE = "LADDER";
-    // Zomato's steps (21–27 Dec report: ON149/199/249/299/349/499) — familiar to customers.
-    static final int[] MINIMUMS = {149, 199, 249, 299, 349, 499, 699};
-    static final int MAX_FLAT = 7;
+    // Three clear steps per outlet (customers saw up to 11 offers per outlet — too many).
+    // Together with one welcome offer and free delivery, an outlet shows at most 5.
+    static final int[] MINIMUMS = {199, 299, 499};
+    static final int MAX_FLAT = 3;
+    /** "% off" rungs on top of the flat ones — off: the flat steps say the same more simply. */
+    static final boolean PERCENT_RUNGS = false;
     static final int[] PCT_MINIMUMS = {149, 199, 249, 299};
     static final int[] PERCENTS = {30, 25, 20, 15, 10};
     static final int MIN_FLAT = 20;
@@ -111,8 +114,8 @@ public class OfferLadder {
             if (low == null) low = r;
             if (big == null || r.percent() > big.percent()) big = r;
         }
-        if (low != null) out.add(low);
-        if (big != null && big.percent() > low.percent()) out.add(big);
+        if (PERCENT_RUNGS && low != null) out.add(low);
+        if (PERCENT_RUNGS && big != null && big.percent() > low.percent()) out.add(big);
         return out;
     }
 

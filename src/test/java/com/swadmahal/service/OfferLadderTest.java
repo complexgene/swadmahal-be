@@ -20,14 +20,15 @@ class OfferLadderTest {
     void ladderStartsAt149AndKeepsTheRules() {
         // Yum Veg: ~50% margin (cost = 40% of dine-in), ₹30 worst-case delivery cost, regulars keep 15%, 40% cap.
         List<OfferLadder.Rung> r = OfferLadder.rungs("yum-veg", 0.50, 30, 15, 40);
-        // ₹149: min(74.5 − 30 − 22.35, 59.6 − 30) = 22.15 → ₹19, below ₹20; ₹199 → 39.65 → ₹39.
+        // Steps are ₹199 / ₹299 / ₹499; ₹199 → min(99.5 − 30 − 29.85, 79.6 − 30) = 39.65 → ₹39.
         assertEquals("L:yum-veg:F199", r.get(0).ruleKey());
         assertEquals(39, r.get(0).cap());
-        // Swadmahal: ~70% margin, so the 40% cap decides: ₹149 → 29.6 → ₹29, ₹699 → 249.6 → ₹249.
+        // Swadmahal: ~70% margin, so the 40% cap decides: ₹199 → 49.6 → ₹49, ₹499 → 169.6 → ₹169.
         List<OfferLadder.Rung> s = OfferLadder.rungs("swadmahal", 0.70, 30, 15, 40);
-        assertEquals(149, s.get(0).minOrder());
-        assertEquals(29, s.get(0).cap());
-        assertTrue(s.stream().anyMatch(x -> x.percent() >= 100 && x.minOrder() == 699 && x.cap() == 249));
+        assertEquals(199, s.get(0).minOrder());
+        assertEquals(49, s.get(0).cap());
+        assertTrue(s.stream().anyMatch(x -> x.percent() >= 100 && x.minOrder() == 499 && x.cap() == 169));
+        assertTrue(s.size() <= 3, "at most three steps");
         for (List<OfferLadder.Rung> l : List.of(r, s)) {
             double ratio = l == r ? 0.50 : 0.70;
             for (OfferLadder.Rung x : l) {
@@ -36,7 +37,7 @@ class OfferLadderTest {
                 assertTrue(v * ratio - 30 - off >= v * 0.15 - 1e-9, x.ruleKey()); // keeps 15% at its minimum
                 assertTrue(off + 30 <= v * 0.40 + 1e-9, x.ruleKey());         // within 40% of the price
             }
-            assertTrue(l.stream().anyMatch(x -> x.percent() < 100), "has a % offer");
+            assertTrue(l.stream().allMatch(x -> x.percent() >= 100), "flat steps only");
         }
         assertEquals("YUM39OFF199", OfferLadder.codeName("yum-veg", r.get(0)));
     }

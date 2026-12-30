@@ -228,7 +228,71 @@ public class PromoEligibility {
         }
         out.sort(Comparator.comparing((Map<String, Object> m) -> !(Boolean) m.get("personal"))
                 .thenComparing(m -> -maxSaving(m)));
-        return out;
+        return capPerOutlet(out, MAX_OFFERS_PER_OUTLET);
+    }
+
+    /** Most offers one outlet shows; codes for every outlet (outletId null) count towards each. */
+    public static final int MAX_OFFERS_PER_OUTLET = 5;
+
+    /**
+     * Keeps at most [max] offers per outlet, choosing in this order: personal
+     * offers, ONE welcome (first-order) offer — the biggest, free delivery, then
+     * the shop-offer steps spread from easiest to biggest. Order of the list is kept.
+     */
+    static List<Map<String, Object>> capPerOutlet(List<Map<String, Object>> offers, int max) {
+        java.util.function.ToIntFunction<Map<String, Object>> rank = m ->
+                Boolean.TRUE.equals(m.get("personal")) ? 0
+                        : Boolean.TRUE.equals(m.get("firstOrderOnly")) ? 1
+                        : Boolean.TRUE.equals(m.get("freeDelivery")) ? 2 : 3;
+        // Globals first (they show at every outlet): one welcome offer at most.
+        List<Map<String, Object>> globals = new ArrayList<>();
+        boolean welcome = false;
+        for (Map<String, Object> m : offers.stream().filter(m -> m.get("outletId") == null)
+                .sorted(Comparator.comparingInt(rank)).toList()) {
+            if (Boolean.TRUE.equals(m.get("firstOrderOnly"))) {
+                if (welcome) continue;
+                welcome = true;
+            }
+            if (globals.size() < Math.min(2, max)) globals.add(m);
+        }
+        java.util.Set<Map<String, Object>> keep = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        keep.addAll(globals);
+        java.util.Set<Object> outlets = new java.util.LinkedHashSet<>();
+        offers.forEach(m -> { if (m.get("outletId") != null) outlets.add(m.get("outletId")); });
+        for (Object outlet : outlets) {
+            int room = max - globals.size();
+            boolean outletWelcome = welcome;
+            List<Map<String, Object>> mine = offers.stream().filter(m -> outlet.equals(m.get("outletId"))).toList();
+            List<Map<String, Object>> special = new ArrayList<>(), steps = new ArrayList<>();
+            for (Map<String, Object> m : mine.stream().sorted(Comparator.comparingInt(rank)).toList()) {
+                if (rank.applyAsInt(m) < 3) {
+                    if (Boolean.TRUE.equals(m.get("firstOrderOnly"))) {
+                        if (outletWelcome) continue;
+                        outletWelcome = true;
+                    }
+                    special.add(m);
+                } else {
+                    steps.add(m);
+                }
+            }
+            for (Map<String, Object> m : special) {
+                if (room <= 0) break;
+                keep.add(m);
+                room--;
+            }
+            // Steps easiest → biggest; if they don't all fit, keep an even spread incl. both ends.
+            steps.sort(Comparator.comparingInt(m -> m.get("minOrderValue") instanceof Number n ? n.intValue() : 0));
+            if (room > 0 && !steps.isEmpty()) {
+                if (steps.size() <= room) {
+                    keep.addAll(steps);
+                } else if (room == 1) {
+                    keep.add(steps.get(0));
+                } else {
+                    for (int i = 0; i < room; i++) keep.add(steps.get(Math.round(i * (steps.size() - 1) / (float) (room - 1))));
+                }
+            }
+        }
+        return offers.stream().filter(keep::contains).toList();
     }
 
     private static int maxSaving(Map<String, Object> m) {
