@@ -156,9 +156,14 @@ public class PromoCodeController {
     @GetMapping("/active")
     public ResponseEntity<List<PromoCode>> listActive() {
         java.time.LocalDateTime now = java.time.LocalDateTime.now(com.swadmahal.service.FunnelService.IST);
+        java.util.Set<String> shown = eligibility.offersFor(null).stream()
+                .map(o -> String.valueOf(o.get("code"))).collect(java.util.stream.Collectors.toSet());
         return ResponseEntity.ok(promoCodeRepo.findAllByActiveTrueOrderByCreatedAtDesc().stream()
                 .filter(p -> p.getPhone() == null) // personal codes are private
                 .filter(p -> p.getExpiresAt() == null || now.isBefore(p.getExpiresAt()))
+                // Same offers as /for-me (max 5 per outlet, today's rotation), so the
+                // outlet header and the cart never list different or extra codes.
+                .filter(p -> shown.contains(p.getCode()))
                 .toList());
     }
 
