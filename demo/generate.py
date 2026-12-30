@@ -35,7 +35,7 @@ STREETS = ["Station Road", "College Para", "Temple Lane", "Netaji Sarani", "Rail
            "School Road", "Park Street", "Lake View Road", "Hospital Road", "New Market Lane", "Canal Side"]
 STAFF = [("Ramesh Das", 14000), ("Bapi Mondal", 12000), ("Sunita Paul", 10000), ("Gopal Saha", 11000),
          ("Mithu Roy", 9000), ("Tapas Ghosh", 13000)]
-RIDERS = [("Raju Sk", "ONLINE"), ("Bikash Pal", "ONLINE"), ("Sujit Kar", "OFFLINE"), ("Ajay Nandi", "OFFLINE")]
+RIDERS = [("Raju Sk", "OFFLINE"), ("Bikash Pal", "OFFLINE"), ("Sujit Kar", "OFFLINE"), ("Ajay Nandi", "OFFLINE")]
 PURCHASES = [("Vegetables", 300, 900), ("Chicken", 800, 2400), ("Grocery", 200, 1200), ("Milk & paneer", 250, 700),
              ("Fish", 400, 1500), ("Packaging", 150, 600), ("Mutton", 600, 2000), ("Rice & atta", 400, 1400)]
 COMMENTS = ["Loved the food!", "Quick service, thank you", "Tasty and hot", "Will come again", "Biryani was great",
