@@ -69,12 +69,15 @@ public class OrderResponse {
     private String cancelReason;
     /** Nth order from this customer (online only) — "Priya's 1st order" on the partner tile. */
     private Integer customerOrderNumber;
+    /** Placed with the store-review test login: not sent to riders, the kitchen shouldn't cook it. */
+    private boolean testOrder;
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     public static OrderResponse from(Order order) {
         OrderResponse res = new OrderResponse();
         res.setOrderId(order.getOrderId());
+        res.setTestOrder("9999999999".equals(order.getMobileNumber()));
         res.setOrderType(order.getOrderType() != null ? order.getOrderType().name() : null);
         res.setTableNumber(order.getTableNumber());
         res.setOrderAmount(order.getOrderAmount());

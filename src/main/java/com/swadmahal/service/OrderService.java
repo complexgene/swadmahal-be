@@ -313,7 +313,10 @@ public class OrderService {
         order.setInstructions(request.getInstructions());
         order.setItems(items);
 
-        if (!isDineIn) {
+        // The store-review test login (9999999999) may order from anywhere, any time, so
+        // reviewers can try the app — but its orders never go to real riders.
+        boolean testOrder = RiderOtpService.REVIEWER_PHONE.equals(request.getMobileNumber());
+        if (!isDineIn && !testOrder) {
             // Rider assignment shouldn't fire the instant the order is placed — the
             // kitchen hasn't even started preparing. Wait a flat 2 minutes so the
             // kitchen has time to actually start before riders are alerted. If the
@@ -340,7 +343,7 @@ public class OrderService {
                 : "📦 New Order — " + request.getCustomerName();
         String notifBody = items.size() + " item(s) · ₹" + (int) serverTotal + " · " + arrivalTime
                 + (isDineIn ? " · Table " + request.getTableNumber() : " · " + request.getMobileNumber());
-        fcmService.sendToPartner(notifTitle, notifBody);
+        if (!testOrder) fcmService.sendToPartner(notifTitle, notifBody); // no chime for review test orders
 
         // Rider broadcast is delayed — see riderBroadcastAt above — and fired
         // later by RiderAssignmentScheduler, not here.
@@ -613,7 +616,8 @@ public class OrderService {
         // make the rider wait out the rest of that timer; broadcast now instead.
         if (status == OrderStatus.READY) {
             orderRepository.findByOrderId(orderId).ifPresent(order -> {
-                if (order.getOrderType() == OrderType.ONLINE && !order.isRiderBroadcastSent()) {
+                if (order.getOrderType() == OrderType.ONLINE && !order.isRiderBroadcastSent()
+                        && !RiderOtpService.REVIEWER_PHONE.equals(order.getMobileNumber())) {
                     broadcastToRiders(order);
                     orderRepository.markRiderBroadcastSent(order.getId());
                     log.info("Order {} marked READY early — broadcasting to riders immediately", orderId);
