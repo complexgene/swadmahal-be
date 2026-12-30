@@ -90,6 +90,25 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
                            @Param("riderPhone") String riderPhone,
                            @Param("now") LocalDateTime now);
 
+    /** As updateStatusDirect, but never touches a cancelled order (0 rows = cancelled or missing). */
+    @Modifying
+    @Query(value = "UPDATE orders SET order_status = :status, " +
+           "rider_id    = COALESCE(:riderId,    rider_id), " +
+           "rider_name  = COALESCE(:riderName,  rider_name), " +
+           "rider_phone = COALESCE(:riderPhone, rider_phone), " +
+           "preparing_at = IF(:status = 'PREPARING', :now, preparing_at), " +
+           "assigned_at  = IF(:status = 'ASSIGNED',  :now, assigned_at), " +
+           "picked_up_at = IF(:status = 'PICKED_UP', :now, picked_up_at), " +
+           "delivered_at = IF(:status = 'DELIVERED', :now, delivered_at) " +
+           "WHERE order_id = :orderId AND order_status <> 'CANCELLED'",
+           nativeQuery = true)
+    int updateStatusUnlessCancelled(@Param("orderId") String orderId,
+                           @Param("status") String status,
+                           @Param("riderId") Long riderId,
+                           @Param("riderName") String riderName,
+                           @Param("riderPhone") String riderPhone,
+                           @Param("now") LocalDateTime now);
+
     /**
      * Online orders have no per-item kitchen taps, so their items follow the
      * order: READY / PICKED_UP → items READY, DELIVERED → items SERVED.

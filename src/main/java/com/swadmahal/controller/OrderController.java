@@ -238,7 +238,11 @@ public class OrderController {
                 return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
             }
         } else {
-            orderService.updateStatus(orderId, status, null, null, null, OrderEvent.Actor.PARTNER, null);
+            try {
+                orderService.updateStatus(orderId, status, null, null, null, OrderEvent.Actor.PARTNER, null);
+            } catch (IllegalStateException e) {
+                return ResponseEntity.status(409).body(Map.of("error", e.getMessage()));
+            }
         }
         return ResponseEntity.ok(Map.of("updated", orderId, "status", status.name()));
     }

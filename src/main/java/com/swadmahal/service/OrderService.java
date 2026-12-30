@@ -571,13 +571,19 @@ public class OrderService {
     public void updateStatus(String orderId, OrderStatus status, Long riderId, String riderName, String riderPhone,
                              OrderEvent.Actor actor, String detail) {
         String from = orderEventService.currentStatus(orderId);
-        if ("CANCELLED".equals(from) && actor == OrderEvent.Actor.RIDER) {
-            // A rider app that hadn't heard about the cancellation yet must not revive it.
-            log.warn("Order {} is cancelled — ignoring rider update to {}", orderId, status);
-            return;
+        // A cancelled order stays cancelled: a late rider callback must not revive
+        // it, nor may staff start preparing an order the customer already
+        // cancelled. Checked in the UPDATE itself, so a callback racing the
+        // cancellation can't slip through (order #7419, 30 Dec 2026).
+        int rows = status == OrderStatus.CANCELLED
+                ? orderRepository.updateStatusDirect(orderId, status.name(), riderId, riderName, riderPhone, LocalDateTime.now())
+                : orderRepository.updateStatusUnlessCancelled(orderId, status.name(), riderId, riderName, riderPhone, LocalDateTime.now());
+        if (rows == 0) {
+            if (orderEventService.currentStatus(orderId) == null) throw new IllegalArgumentException("Order not found: " + orderId);
+            log.warn("Order {} is cancelled — ignoring {} update to {}", orderId, actor, status);
+            if (actor == OrderEvent.Actor.RIDER) return;
+            throw new IllegalStateException("This order was cancelled and can't be changed.");
         }
-        int rows = orderRepository.updateStatusDirect(orderId, status.name(), riderId, riderName, riderPhone, LocalDateTime.now());
-        if (rows == 0) throw new IllegalArgumentException("Order not found: " + orderId);
         if (status == OrderStatus.CANCELLED && actor == OrderEvent.Actor.RIDER) {
             // The rider backend cancels only when no delivery partner took the order in time.
             jdbc.update("UPDATE orders SET cancelled_by = 'NO_RIDER', cancel_reason = ? WHERE order_id = ? AND cancelled_by IS NULL",
