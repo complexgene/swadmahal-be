@@ -6,6 +6,7 @@ import com.swadmahal.repository.MenuConfigRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
@@ -47,12 +48,19 @@ public class CustomerVersionService {
     private static final Pattern PLAY_KEYED = Pattern.compile("\"141\":\\[\\[\\[\"(\\d+\\.\\d+\\.\\d+)\"\\]\\]");
     private static final Pattern PLAY_ANY = Pattern.compile("\\[\\[\\[\"(\\d+\\.\\d+\\.\\d+)\"\\]\\]");
     private static final Pattern NOTES_VERSION = Pattern.compile("\"version\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+)\"");
+    // The release actually on the website. "version" (what apps up to 1.0.48
+    // offer as "new version available") is kept at or below Google Play's.
+    private static final Pattern NOTES_WEBSITE = Pattern.compile("\"websiteVersion\"\\s*:\\s*\"(\\d+\\.\\d+\\.\\d+)\"");
     private static final long PLAY_TTL_MS = 15 * 60_000L;
 
     private final MenuConfigRepository menuConfigRepo;
 
     @Value("${app.whats-new-path:/var/www/swadmahal-web/whats-new.json}")
     private String whatsNewPath;
+
+    /** Off on the demo server, which shares the jar but must not touch the live notes. */
+    @Value("${app.notes-sync.enabled:true}")
+    private boolean notesSyncEnabled;
 
     private volatile String playCache;
     private volatile long playCacheAt;
@@ -63,11 +71,73 @@ public class CustomerVersionService {
     public String websiteVersion() {
         try {
             String json = Files.readString(Path.of(whatsNewPath), StandardCharsets.UTF_8);
+            var w = NOTES_WEBSITE.matcher(json);
+            if (w.find()) return w.group(1);
             var m = NOTES_VERSION.matcher(json);
             return m.find() ? m.group(1) : null;
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * Newest version this phone's store can install — what the app offers as
+     * "new version available". Website: the website release; Play / App Store:
+     * what they have published; an Android app that doesn't say: the lower of
+     * website and Play. null if unknown.
+     */
+    public String latestFor(Store store) {
+        return switch (store) {
+            case IOS -> appStoreVersion();
+            case WEB -> websiteVersion();
+            case PLAY -> playVersion();
+            case ANDROID_UNKNOWN -> lower(websiteVersion(), playVersion());
+        };
+    }
+
+    /**
+     * Apps up to 1.0.48 take "new version available" from whats-new.json's
+     * "version" and, from Play, open Google Play — which had nothing to install
+     * when the website was ahead. Every 15 min this keeps "version" at the lower
+     * of the website release and Play, and "websiteVersion" at the website
+     * release, so it rises by itself as soon as Play publishes.
+     */
+    @Scheduled(fixedDelay = 15 * 60_000L, initialDelay = 60_000L)
+    public void syncNotesVersion() {
+        if (!notesSyncEnabled) return;
+        try {
+            Path path = Path.of(whatsNewPath);
+            String json = Files.readString(path, StandardCharsets.UTF_8);
+            String web = websiteVersion();
+            if (web == null) return;
+            String target = lower(web, playVersion());
+            var m = NOTES_VERSION.matcher(json);
+            if (!m.find()) return;
+            String out = json;
+            if (!NOTES_WEBSITE.matcher(json).find()) {
+                out = out.substring(0, m.end()) + ",\n  \"websiteVersion\": \"" + web + "\"" + out.substring(m.end());
+            }
+            if (!target.equals(m.group(1))) {
+                out = out.substring(0, m.start(1)) + target + out.substring(m.end(1));
+            }
+            if (!out.equals(json)) {
+                Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
+                Files.writeString(tmp, out, StandardCharsets.UTF_8);
+                Files.move(tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                log.info("[AppVersion] release notes now offer {} (website {}, Play {})", target, web, playVersion());
+            }
+        } catch (Exception e) {
+            log.warn("[AppVersion] could not update release notes version: {}", e.getMessage());
+        }
+    }
+
+    /** The older of two versions; the other one when either is unknown. */
+    static String lower(String a, String b) {
+        boolean va = a != null && VERSION.matcher(a).matches(), vb = b != null && VERSION.matcher(b).matches();
+        if (!va) return vb ? b : null;
+        if (!vb) return a;
+        return MenuController.isOlder(b, a) ? b : a;
     }
 
     /** Version live on the App Store (cached 5 min), or null. */

@@ -357,6 +357,10 @@ public class MenuController {
         m.put("websiteVersion", web != null ? web : "");
         m.put("playStoreVersion", play != null ? play : "");
         m.put("appStoreVersion", apple != null ? apple : "");
+        // Newest version the asking phone's store can install (for "new version available").
+        String latest = customerVersions.latestFor(android);
+        m.put("latestVersion", latest != null ? latest : "");
+        m.put("latestIosVersion", apple != null ? apple : "");
         return m;
     }
 
