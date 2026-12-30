@@ -40,6 +40,7 @@ public class MenuController {
 
     private final MenuService menuService;
     private final MenuConfigRepository menuConfigRepo;
+    private final com.swadmahal.service.CustomerVersionService customerVersions;
 
     // ── Customer-facing ───────────────────────────────────────────────────────
 
@@ -242,11 +243,18 @@ public class MenuController {
      * Response: { "minCustomerVersion": "1.0.2", "customerApkUrl": "https://...",
      *             "minCustomerIosVersion": "1.0.26", "customerIosUpdateUrl": "https://apps.apple.com/..." }
      * The iOS pair is "" when not set; iPhones are only gated when both are set.
+     *
+     * minCustomerVersion / minCustomerIosVersion are what phones must run: the
+     * minimum staff chose, but never above what that phone's store has (so a
+     * forced update always has something to install). ?store=web|play says which
+     * Android build is asking; older apps don't, and get the lower of the two.
+     * chosenMinVersion / chosenMinIosVersion are what staff set; websiteVersion,
+     * playStoreVersion and appStoreVersion are what each store has now.
      */
     @GetMapping("/config/customer-app-version")
-    public ResponseEntity<Map<String, String>> getCustomerAppVersion() {
+    public ResponseEntity<Map<String, String>> getCustomerAppVersion(@RequestParam(required = false) String store) {
         MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(MenuConfig::new);
-        return ResponseEntity.ok(customerVersionBody(cfg));
+        return ResponseEntity.ok(customerVersionBody(cfg, com.swadmahal.service.CustomerVersionService.parseAndroidStore(store)));
     }
 
     /**
@@ -255,6 +263,8 @@ public class MenuController {
      * Body (all optional): { "minCustomerVersion": "1.0.2", "customerApkUrl": "https://sastabazaarcafe.in/app/swadmahal.apk",
      *                        "minCustomerIosVersion": "1.0.26", "customerIosUpdateUrl": "https://apps.apple.com/..." }
      * An empty minCustomerIosVersion or customerIosUpdateUrl switches the iPhone gate off.
+     * "minVersion": one minimum for every store ("" = force nobody). Each store
+     * enforces it once it has that version — see getCustomerAppVersion.
      */
     @PatchMapping("/config/customer-app-version")
     public ResponseEntity<?> setCustomerAppVersion(@RequestBody Map<String, String> body) {
@@ -262,39 +272,41 @@ public class MenuController {
         String apkUrl  = body.get("customerApkUrl");
         String iosVersion = body.get("minCustomerIosVersion");
         String iosUrl = body.get("customerIosUpdateUrl");
+        String all = body.get("minVersion");
+        if (all != null) {
+            if (!all.isEmpty() && !all.matches("\\d+\\.\\d+\\.\\d+")) return ResponseEntity.badRequest().build();
+            version = all.isEmpty() ? "1.0.0" : all;
+            iosVersion = all;
+            if (iosUrl == null && !all.isEmpty()) iosUrl = APP_STORE_URL;
+        }
         if (version != null && !version.matches("\\d+\\.\\d+\\.\\d+")) {
             return ResponseEntity.badRequest().build();
         }
         if (iosVersion != null && !iosVersion.isEmpty() && !iosVersion.matches("\\d+\\.\\d+\\.\\d+")) {
             return ResponseEntity.badRequest().build();
         }
-        // Never force iPhones to a version Apple hasn't published yet — they'd be
-        // stuck on an update screen with nothing to install.
-        if (iosVersion != null && !iosVersion.isEmpty()) {
-            String live = appStoreVersion();
-            if (live == null || isOlder(live, iosVersion)) {
-                return ResponseEntity.status(409).body(Map.of("error",
-                        "Version " + iosVersion + " isn't live on the App Store yet"
-                                + (live != null ? " (live: " + live + ")" : " (couldn't reach Apple)")
-                                + " — force the update once it is published."));
-            }
-        }
+        // A version a store doesn't have yet is fine: phones from that store are
+        // only held to it once the store publishes it (see customerVersionBody).
         MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(() -> { MenuConfig c = new MenuConfig(); return menuConfigRepo.save(c); });
         if (version != null) cfg.setMinCustomerVersion(version);
         if (apkUrl  != null) cfg.setCustomerApkUrl(apkUrl);
         if (iosVersion != null) cfg.setMinCustomerIosVersion(iosVersion.isEmpty() ? null : iosVersion);
         if (iosUrl != null) cfg.setCustomerIosUpdateUrl(iosUrl.isBlank() ? null : iosUrl.trim());
+        if (cfg.getCustomerApkUrl() == null || cfg.getCustomerApkUrl().isBlank()) cfg.setCustomerApkUrl(WEBSITE_APK_URL);
         menuConfigRepo.save(cfg);
         log.info("[AppVersion] customer updated — version={}, apkUrl={}, ios={} ({})", cfg.getMinCustomerVersion(),
                 cfg.getCustomerApkUrl(), cfg.getMinCustomerIosVersion(), cfg.getCustomerIosUpdateUrl());
-        return ResponseEntity.ok(customerVersionBody(cfg));
+        return ResponseEntity.ok(customerVersionBody(cfg, com.swadmahal.service.CustomerVersionService.Store.ANDROID_UNKNOWN));
     }
+
+    private static final String APP_STORE_URL = "https://apps.apple.com/in/app/swadmahal/id6835446203";
+    private static final String WEBSITE_APK_URL = "https://sastabazaarcafe.in/app/swadmahal.apk";
 
     private static volatile String storeCache;
     private static volatile long storeCacheAt;
 
     /** App Store version, remembered for 5 minutes (the customer app asks on every launch). */
-    static String cachedAppStoreVersion() {
+    public static String cachedAppStoreVersion() {
         if (storeCache != null && System.currentTimeMillis() - storeCacheAt < 5 * 60_000L) return storeCache;
         String v = appStoreVersion();
         if (v != null) {
@@ -330,15 +342,22 @@ public class MenuController {
         return false;
     }
 
-    private static Map<String, String> customerVersionBody(MenuConfig cfg) {
-        String store = cachedAppStoreVersion();
-        return Map.of(
-            "appStoreVersion", store != null ? store : "",
-            "minCustomerVersion", cfg.getMinCustomerVersion(),
-            "customerApkUrl", cfg.getCustomerApkUrl() != null ? cfg.getCustomerApkUrl() : "",
-            "minCustomerIosVersion", cfg.getMinCustomerIosVersion() != null ? cfg.getMinCustomerIosVersion() : "",
-            "customerIosUpdateUrl", cfg.getCustomerIosUpdateUrl() != null ? cfg.getCustomerIosUpdateUrl() : ""
-        );
+    private Map<String, String> customerVersionBody(MenuConfig cfg, com.swadmahal.service.CustomerVersionService.Store android) {
+        Map<String, String> m = new java.util.LinkedHashMap<>();
+        m.put("minCustomerVersion", customerVersions.effectiveMinimum(cfg, android));
+        m.put("customerApkUrl", cfg.getCustomerApkUrl() != null ? cfg.getCustomerApkUrl() : "");
+        m.put("minCustomerIosVersion", customerVersions.effectiveMinimum(cfg, com.swadmahal.service.CustomerVersionService.Store.IOS));
+        m.put("customerIosUpdateUrl", cfg.getCustomerIosUpdateUrl() != null ? cfg.getCustomerIosUpdateUrl() : "");
+        // For the partner app's Updates screen.
+        m.put("chosenMinVersion", cfg.getMinCustomerVersion() != null ? cfg.getMinCustomerVersion() : "");
+        m.put("chosenMinIosVersion", cfg.getMinCustomerIosVersion() != null ? cfg.getMinCustomerIosVersion() : "");
+        m.put("websiteMinVersion", customerVersions.effectiveMinimum(cfg, com.swadmahal.service.CustomerVersionService.Store.WEB));
+        m.put("playMinVersion", customerVersions.effectiveMinimum(cfg, com.swadmahal.service.CustomerVersionService.Store.PLAY));
+        String web = customerVersions.websiteVersion(), play = customerVersions.playVersion(), apple = customerVersions.appStoreVersion();
+        m.put("websiteVersion", web != null ? web : "");
+        m.put("playStoreVersion", play != null ? play : "");
+        m.put("appStoreVersion", apple != null ? apple : "");
+        return m;
     }
 
     // ── Admin — add new item ──────────────────────────────────────────────────

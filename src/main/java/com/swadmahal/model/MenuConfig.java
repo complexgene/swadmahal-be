@@ -140,6 +140,10 @@ public class MenuConfig {
     @Column(name = "customer_ios_update_url", length = 512)
     private String customerIosUpdateUrl;
 
+    /** Last customer-app version seen live on Google Play (read from the listing; kept if Play can't be reached). */
+    @Column(name = "play_store_version", length = 20)
+    private String playStoreVersion;
+
     /** Whether the first-order discount promo is currently active. */
     @Column(name = "first_order_discount_enabled", nullable = false)
     private boolean firstOrderDiscountEnabled = true;
