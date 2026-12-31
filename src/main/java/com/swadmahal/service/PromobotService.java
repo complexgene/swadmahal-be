@@ -50,6 +50,7 @@ public class PromobotService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final JdbcTemplate jdbc;
+    private final OutletService outlet;
     private final PromoCodeRepository promoRepo;
     private final FcmService fcm;
     private final NotificationTrackingService tracking;
@@ -196,6 +197,9 @@ public class PromobotService {
     public void tick() {
         Settings s = settings();
         if (!s.enabled()) return;
+        // Never nudge customers while we're closed (closed for the day, or outside
+        // opening hours): they can't order, and it reads as broken.
+        if (!outlet.isOpenNow()) return;
         LocalDateTime now = LocalDateTime.now(IST);
         for (Rule r : rules()) {
             if (!r.enabled()) continue;

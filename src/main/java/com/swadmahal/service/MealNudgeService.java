@@ -36,6 +36,7 @@ public class MealNudgeService {
     private static final int LATE_WINDOW_MIN = 20;
 
     private final JdbcTemplate jdbc;
+    private final OutletService outlet;
     private final MenuConfigRepository menuConfigRepo;
     private final OutletService outletService;
     private final FcmService fcmService;
@@ -177,6 +178,9 @@ public class MealNudgeService {
     @Scheduled(cron = "0 * * * * *", zone = "Asia/Kolkata")
     public void tick() {
         if (!enabled()) return;
+        // Never nudge customers while we're closed (closed for the day, or outside
+        // opening hours): they can't order, and it reads as broken.
+        if (!outlet.isOpenNow()) return;
         LocalTime now = LocalTime.now(IST).withSecond(0).withNano(0);
         for (Slot slot : slots()) {
             if (!slot.enabled()) continue;
