@@ -156,7 +156,14 @@ public class AnnouncementService {
     }
 
     public Announcement update(long id, Map<String, Object> b) {
-        if (find(id).isEmpty()) throw new NoSuchElementException("No such announcement");
+        Announcement before = find(id).orElseThrow(() -> new NoSuchElementException("No such announcement"));
+        // Check the link before saving anything.
+        String action = b.get("action") instanceof String s ? s.trim().toUpperCase() : before.action();
+        String value = b.containsKey("actionValue") ? (b.get("actionValue") == null ? null : b.get("actionValue").toString().strip())
+                : before.actionValue();
+        if ("URL".equals(action) && !isBlank(value) && !value.matches("(?i)^(https?://|tel:|upi:|whatsapp:).+")) {
+            throw new IllegalArgumentException("Link must start with https://");
+        }
         List<String> sets = new ArrayList<>();
         List<Object> args = new ArrayList<>();
         text(b, "title", "title", 80, sets, args);
