@@ -65,7 +65,7 @@ public class PromoCode {
     private String source;
 
     /** Which Promobot rule issued it (CART_LEFT, LAPSED, SECOND_ORDER). */
-    @Column(name = "rule_key", length = 20)
+    @Column(name = "rule_key", length = 64)
     private String ruleKey;
 
     /**

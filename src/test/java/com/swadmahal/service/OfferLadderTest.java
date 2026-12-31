@@ -46,4 +46,17 @@ class OfferLadderTest {
     void noLadderWhenSellingBelowCost() {
         assertTrue(OfferLadder.rungs("x", -0.18, 30, 15, 40).isEmpty());
     }
+
+    @org.junit.jupiter.api.Test
+    void ruleKeysFitTheColumn_forEveryOutletAndSet() {
+        for (String outlet : java.util.List.of("swadmahal", "yum-veg", "oye-tandoors", "combo-house", "a-very-long-outlet-name-indeed"))
+            for (OfferLadder.Variant v : OfferLadder.VARIANTS)
+                for (OfferLadder.Rung r : OfferLadder.rungs(outlet, 0.6, 20, 15, 40, v))
+                    org.junit.jupiter.api.Assertions.assertTrue(r.ruleKey().length() <= 64, r.ruleKey());
+    }
+
+    @org.junit.jupiter.api.Test
+    void newOutletWithMarginGetsOffers() {
+        org.junit.jupiter.api.Assertions.assertFalse(OfferLadder.rungs("combo-house", 0.6, 20, 15, 40).isEmpty());
+    }
 }

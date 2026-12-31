@@ -103,6 +103,13 @@ public class OfferLadder {
     @jakarta.annotation.PostConstruct
     void initRotation() {
         try {
+            // Rotated sets add "B:"/"C:" to the key: "L:oye-tandoors:B:F159" is 21 characters,
+            // which broke every sync while the column was VARCHAR(20).
+            jdbc.execute("ALTER TABLE promo_codes MODIFY COLUMN rule_key VARCHAR(64) NULL");
+        } catch (Exception e) {
+            log.warn("[OfferLadder] could not widen promo_codes.rule_key: {}", e.toString());
+        }
+        try {
             jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS ladder_rotation BOOLEAN NOT NULL DEFAULT TRUE");
             jdbc.execute("ALTER TABLE profit_floor_config ADD COLUMN IF NOT EXISTS ladder_variant VARCHAR(2) NOT NULL DEFAULT 'A'");
             jdbc.execute("""
