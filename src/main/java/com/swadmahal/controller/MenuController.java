@@ -251,6 +251,52 @@ public class MenuController {
      * chosenMinVersion / chosenMinIosVersion are what staff set; websiteVersion,
      * playStoreVersion and appStoreVersion are what each store has now.
      */
+    /**
+     * POST /v1/menu/config/payment-qr (multipart "file") — upload Swadmahal's
+     * business UPI QR; riders show it at the door (GET /v1/menu/config → paymentQrUrl).
+     * DELETE removes it.
+     */
+    @PostMapping("/config/payment-qr")
+    public ResponseEntity<?> uploadPaymentQr(@RequestPart("file") org.springframework.web.multipart.MultipartFile file) {
+        if (file.isEmpty() || file.getSize() > 5L * 1024 * 1024) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Pick a picture under 5 MB"));
+        }
+        String n = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase();
+        String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
+        String ext = type.contains("png") || n.endsWith(".png") ? ".png" : type.contains("webp") || n.endsWith(".webp") ? ".webp" : ".jpg";
+        if (!(type.startsWith("image/") || n.matches(".*\\.(png|jpe?g|webp)$"))) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Use a JPG, PNG or WebP picture"));
+        }
+        try {
+            java.nio.file.Path dir = java.nio.file.Path.of(paymentQrDir);
+            java.nio.file.Files.createDirectories(dir);
+            String name = "upi-qr-" + java.util.UUID.randomUUID().toString().substring(0, 8) + ext;
+            java.nio.file.Files.copy(file.getInputStream(), dir.resolve(name), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            MenuConfig cfg = menuConfigRepo.findById(1).orElseThrow();
+            cfg.setPaymentQrUrl(paymentQrBaseUrl + "/" + name);
+            menuConfigRepo.save(cfg);
+            log.info("[PaymentQr] uploaded {}", cfg.getPaymentQrUrl());
+            return ResponseEntity.ok(Map.of("paymentQrUrl", cfg.getPaymentQrUrl()));
+        } catch (Exception e) {
+            log.error("[PaymentQr] upload failed: {}", e.getMessage());
+            return ResponseEntity.internalServerError().body(Map.of("error", "Could not save the picture"));
+        }
+    }
+
+    @DeleteMapping("/config/payment-qr")
+    public ResponseEntity<?> deletePaymentQr() {
+        MenuConfig cfg = menuConfigRepo.findById(1).orElseThrow();
+        cfg.setPaymentQrUrl(null);
+        menuConfigRepo.save(cfg);
+        return ResponseEntity.ok(Map.of("paymentQrUrl", ""));
+    }
+
+    @org.springframework.beans.factory.annotation.Value("${app.payment-qr.dir:/var/www/swadmahal-web/pay}")
+    private String paymentQrDir;
+
+    @org.springframework.beans.factory.annotation.Value("${app.payment-qr.base-url:https://sastabazaarcafe.in/pay}")
+    private String paymentQrBaseUrl;
+
     @GetMapping("/config/customer-app-version")
     public ResponseEntity<Map<String, String>> getCustomerAppVersion(@RequestParam(required = false) String store) {
         MenuConfig cfg = menuConfigRepo.findById(1).orElseGet(MenuConfig::new);

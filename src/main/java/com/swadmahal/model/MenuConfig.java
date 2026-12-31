@@ -144,6 +144,10 @@ public class MenuConfig {
     @Column(name = "play_store_version", length = 20)
     private String playStoreVersion;
 
+    /** Swadmahal's business UPI QR (image URL): riders show it to customers paying at the door. */
+    @Column(name = "payment_qr_url", length = 500)
+    private String paymentQrUrl;
+
     /** Whether the first-order discount promo is currently active. */
     @Column(name = "first_order_discount_enabled", nullable = false)
     private boolean firstOrderDiscountEnabled = true;

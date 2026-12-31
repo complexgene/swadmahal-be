@@ -44,6 +44,23 @@ public class Feedback {
     @Column(name = "comment", columnDefinition = "TEXT")
     private String comment;
 
+    /** Delivered orders: the food overall (1–5) and what the customer said about it. */
+    @Column(name = "food_rating")
+    private Integer foodRating;
+
+    @Column(name = "food_comment", columnDefinition = "TEXT")
+    private String foodComment;
+
+    /** Delivered orders: the rider (1–5), who delivered, and what the customer said. */
+    @Column(name = "rider_rating")
+    private Integer riderRating;
+
+    @Column(name = "rider_name", length = 100)
+    private String riderName;
+
+    @Column(name = "rider_comment", columnDefinition = "TEXT")
+    private String riderComment;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
