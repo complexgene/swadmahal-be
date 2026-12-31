@@ -253,6 +253,19 @@ public class ProfitFloor {
      * Who is ordering: by their online orders that weren't cancelled (this
      * order not yet counted). Unknown phone → REGULAR, the strictest floor.
      */
+    /** Non-cancelled app (ONLINE) orders this phone has placed; 0 for an unknown phone. */
+    public int onlineOrders(String phone) {
+        if (phone == null || phone.isBlank() || "WALK-IN".equals(phone)) return 0;
+        try {
+            Integer n = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM orders WHERE mobile_number = ? AND order_status <> 'CANCELLED'
+                      AND COALESCE(order_type, 'ONLINE') = 'ONLINE'""", Integer.class, phone);
+            return n == null ? 0 : n;
+        } catch (Exception e) {
+            return Integer.MAX_VALUE;
+        }
+    }
+
     public Stage stage(String phone) {
         if (phone == null || phone.isBlank() || "WALK-IN".equals(phone)) return Stage.REGULAR;
         try {

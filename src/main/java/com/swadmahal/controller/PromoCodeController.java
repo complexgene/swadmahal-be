@@ -218,6 +218,12 @@ public class PromoCodeController {
         p.setFirstOrderOnly(Boolean.TRUE.equals(body.get("firstOrderOnly")));
         p.setOutletId(outletId);
         p.setFloorExempt(Boolean.TRUE.equals(body.get("floorExempt")));
+        p.setMaxPriorOrders(intOrNull(body.get("maxPriorOrders")));
+        String hours = body.get("activeHours") instanceof String h && !h.isBlank() ? h.trim() : null;
+        if (hours != null && !hours.matches("\\d{1,2}:\\d{2}-\\d{1,2}:\\d{2}(,\\s*\\d{1,2}:\\d{2}-\\d{1,2}:\\d{2})*")) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Hours look like 12:00-15:00,19:30-22:30"));
+        }
+        p.setActiveHours(hours);
         p.setActive(true);
         PromoCode saved = promoCodeRepo.save(p);
         log.info("[PromoCode] Created: {} ({}% off, cap ₹{}, min ₹{}, freeDelivery={})",
@@ -244,6 +250,11 @@ public class PromoCodeController {
         if (body.containsKey("firstOrderOnly")) p.setFirstOrderOnly((Boolean) body.get("firstOrderOnly"));
         if (body.containsKey("active")) p.setActive((Boolean) body.get("active"));
         if (body.containsKey("floorExempt")) p.setFloorExempt(Boolean.TRUE.equals(body.get("floorExempt")));
+        if (body.containsKey("maxPriorOrders")) p.setMaxPriorOrders(intOrNull(body.get("maxPriorOrders")));
+        if (body.containsKey("activeHours")) {
+            String h = body.get("activeHours") instanceof String s && !s.isBlank() ? s.trim() : null;
+            p.setActiveHours(h);
+        }
         PromoCode saved = promoCodeRepo.save(p);
         log.info("[PromoCode] Updated: {} (active={})", saved.getCode(), saved.getActive());
         return ResponseEntity.ok(saved);

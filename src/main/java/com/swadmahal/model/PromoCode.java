@@ -82,6 +82,18 @@ public class PromoCode {
     @Column(name = "floor_exempt", nullable = false, columnDefinition = "BIT(1) DEFAULT 0")
     private Boolean floorExempt = false;
 
+    /**
+     * New-customer code: usable only while the customer has made at most this
+     * many app orders before (4 = their first 5 app orders). Null = anyone.
+     */
+    @Column(name = "max_prior_orders")
+    private Integer maxPriorOrders;
+    /**
+     * Times of day (IST) the code works, e.g. "12:00-15:00,19:30-22:30" for
+     * lunch and dinner. Null = all day.
+     */
+    @Column(name = "active_hours", length = 60)
+    private String activeHours;
     /** Staff can pause a code without deleting it — kept for its redemption history. */
     @Column(nullable = false)
     private Boolean active = true;

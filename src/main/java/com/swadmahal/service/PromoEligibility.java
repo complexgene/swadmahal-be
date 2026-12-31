@@ -137,6 +137,12 @@ public class PromoEligibility {
             return "Add ₹" + String.format("%.0f", Math.ceil(p.getMinOrderValue() - subtotal)) + " more to use "
                     + p.getCode() + " (minimum ₹" + p.getMinOrderValue() + ")";
         }
+        if (p.getActiveHours() != null && !inHours(p.getActiveHours(), LocalDateTime.now(FunnelService.IST).toLocalTime())) {
+            return p.getCode() + " works " + hoursLabel(p.getActiveHours());
+        }
+        if (p.getMaxPriorOrders() != null && phone != null && floor.onlineOrders(phone) > p.getMaxPriorOrders()) {
+            return p.getCode() + " is only for your first " + (p.getMaxPriorOrders() + 1) + " app orders";
+        }
         if (Boolean.TRUE.equals(p.getFirstOrderOnly())) {
             // First *app* order: eating in before doesn't count — those are the
             // customers we most want ordering from the app.
@@ -182,12 +188,72 @@ public class PromoEligibility {
 
     /** "20% OFF up to ₹60" / "₹50 OFF" / "FREE DELIVERY". */
     public static String headline(PromoCode p) {
+        String h;
         if (Boolean.TRUE.equals(p.getFreeDelivery())) {
-            return p.getCapRupees() > 0 ? "FREE DELIVERY up to ₹" + p.getCapRupees() : "FREE DELIVERY";
+            h = p.getCapRupees() > 0 ? "FREE DELIVERY up to ₹" + p.getCapRupees() : "FREE DELIVERY";
+        } else if (p.getDiscountPercent() != null && p.getDiscountPercent() >= 100) {
+            // Flat offer: 100% up to ₹cap with a minimum above cap = "₹cap OFF".
+            h = "₹" + p.getCapRupees() + " OFF";
+        } else {
+            h = p.getDiscountPercent() + "% OFF up to ₹" + p.getCapRupees();
         }
-        // Flat offer: 100% up to ₹cap with a minimum above cap = "₹cap OFF".
-        if (p.getDiscountPercent() != null && p.getDiscountPercent() >= 100) return "₹" + p.getCapRupees() + " OFF";
-        return p.getDiscountPercent() + "% OFF up to ₹" + p.getCapRupees();
+        // Apps show the headline as is, so who/when goes in it (no app update needed).
+        if (p.getMaxPriorOrders() != null) h += " · first " + (p.getMaxPriorOrders() + 1) + " orders";
+        if (p.getActiveHours() != null) h += " · " + mealLabel(p.getActiveHours());
+        return h;
+    }
+
+    /** "12:00-15:00,19:30-22:30" contains [t]? Malformed parts are ignored. */
+    static boolean inHours(String spec, java.time.LocalTime t) {
+        for (String part : spec.split(",")) {
+            String[] ab = part.trim().split("-");
+            if (ab.length != 2) continue;
+            try {
+                java.time.LocalTime a = java.time.LocalTime.parse(ab[0].trim()), b = java.time.LocalTime.parse(ab[1].trim());
+                if (a.isBefore(b) ? !t.isBefore(a) && t.isBefore(b) : !t.isBefore(a) || t.isBefore(b)) return true;
+            } catch (Exception ignored) {
+                // skip
+            }
+        }
+        return false;
+    }
+
+    /** "12:00-15:00,19:30-22:30" → "12 PM–3 PM, 7:30 PM–10:30 PM". */
+    static String hoursLabel(String spec) {
+        List<String> out = new ArrayList<>();
+        for (String part : spec.split(",")) {
+            String[] ab = part.trim().split("-");
+            if (ab.length != 2) continue;
+            try {
+                out.add(clock(java.time.LocalTime.parse(ab[0].trim())) + "–" + clock(java.time.LocalTime.parse(ab[1].trim())));
+            } catch (Exception ignored) {
+                // skip
+            }
+        }
+        return out.isEmpty() ? "at set times" : "from " + String.join(" and ", out);
+    }
+
+    /** Short tag for offer cards: "lunch & dinner", "lunch", "dinner" or the hours. */
+    static String mealLabel(String spec) {
+        boolean lunch = false, dinner = false, other = false;
+        for (String part : spec.split(",")) {
+            String[] ab = part.trim().split("-");
+            try {
+                int h = java.time.LocalTime.parse(ab[0].trim()).getHour();
+                if (h >= 11 && h < 16) lunch = true; else if (h >= 18 && h < 23) dinner = true; else other = true;
+            } catch (Exception e) {
+                other = true;
+            }
+        }
+        if (!other && lunch && dinner) return "lunch & dinner";
+        if (!other && lunch) return "lunch time";
+        if (!other && dinner) return "dinner time";
+        return hoursLabel(spec).replaceFirst("^from ", "");
+    }
+
+    private static String clock(java.time.LocalTime t) {
+        int h = t.getHour() % 12 == 0 ? 12 : t.getHour() % 12;
+        return h + (t.getMinute() == 0 ? "" : ":" + String.format("%02d", t.getMinute())) + (t.getHour() < 12 ? " AM" : " PM");
     }
 
     /** "₹59 off above ₹199" / "20% off up to ₹80 above ₹399" — for notifications. */
@@ -208,8 +274,9 @@ public class PromoEligibility {
         for (PromoCode p : candidates(phone)) {
             // Ignore the minimum order here; a guest (no phone yet) still sees
             // first-order codes — they'll be new when they log in.
-            if (phone == null && Boolean.TRUE.equals(p.getFirstOrderOnly())) {
+            if (phone == null && (Boolean.TRUE.equals(p.getFirstOrderOnly()) || p.getMaxPriorOrders() != null)) {
                 if (p.getExpiresAt() != null && LocalDateTime.now(FunnelService.IST).isAfter(p.getExpiresAt())) continue;
+                if (p.getActiveHours() != null && !inHours(p.getActiveHours(), LocalDateTime.now(FunnelService.IST).toLocalTime())) continue;
             } else if (reject(p, phone, Double.MAX_VALUE / 4) != null) {
                 continue;
             }
@@ -221,6 +288,8 @@ public class PromoEligibility {
             m.put("minOrderValue", p.getMinOrderValue());
             m.put("freeDelivery", Boolean.TRUE.equals(p.getFreeDelivery()));
             m.put("firstOrderOnly", Boolean.TRUE.equals(p.getFirstOrderOnly()));
+            m.put("newCustomer", p.getMaxPriorOrders() != null);
+            m.put("timed", p.getActiveHours() != null);
             m.put("personal", p.getPhone() != null);
             m.put("outletId", p.getOutletId());
             m.put("expiresAt", p.getExpiresAt() == null ? null : p.getExpiresAt().toString());
@@ -242,8 +311,9 @@ public class PromoEligibility {
     static List<Map<String, Object>> capPerOutlet(List<Map<String, Object>> offers, int max) {
         java.util.function.ToIntFunction<Map<String, Object>> rank = m ->
                 Boolean.TRUE.equals(m.get("personal")) ? 0
-                        : Boolean.TRUE.equals(m.get("firstOrderOnly")) ? 1
-                        : Boolean.TRUE.equals(m.get("freeDelivery")) ? 2 : 3;
+                        : Boolean.TRUE.equals(m.get("firstOrderOnly")) || Boolean.TRUE.equals(m.get("newCustomer")) ? 1
+                        : Boolean.TRUE.equals(m.get("timed")) ? 2
+                        : Boolean.TRUE.equals(m.get("freeDelivery")) ? 3 : 4;
         // Globals first (they show at every outlet): one welcome offer at most.
         List<Map<String, Object>> globals = new ArrayList<>();
         boolean welcome = false;
@@ -253,7 +323,7 @@ public class PromoEligibility {
                 if (welcome) continue;
                 welcome = true;
             }
-            if (globals.size() < Math.min(2, max)) globals.add(m);
+            if (globals.size() < Math.min(3, max)) globals.add(m);
         }
         java.util.Set<Map<String, Object>> keep = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         keep.addAll(globals);
@@ -265,7 +335,7 @@ public class PromoEligibility {
             List<Map<String, Object>> mine = offers.stream().filter(m -> outlet.equals(m.get("outletId"))).toList();
             List<Map<String, Object>> special = new ArrayList<>(), steps = new ArrayList<>();
             for (Map<String, Object> m : mine.stream().sorted(Comparator.comparingInt(rank)).toList()) {
-                if (rank.applyAsInt(m) < 3) {
+                if (rank.applyAsInt(m) < 4) {
                     if (Boolean.TRUE.equals(m.get("firstOrderOnly"))) {
                         if (outletWelcome) continue;
                         outletWelcome = true;
