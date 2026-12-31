@@ -47,7 +47,7 @@ public class AnnouncementService {
     public record Announcement(long id, String title, String body, String imageUrl, String buttonText,
                                String action, String actionValue, LocalDateTime startsAt, LocalDateTime endsAt,
                                String frequency, String audience, boolean active, int views, int taps,
-                               LocalDateTime updatedAt) {
+                               LocalDateTime updatedAt, boolean celebrate) {
 
         /** Changes whenever the content changes, so a ONCE pop-up shows again after an edit. */
         public String version() {
@@ -69,6 +69,7 @@ public class AnnouncementService {
             m.put("frequency", frequency);
             m.put("audience", audience);
             m.put("active", active);
+            m.put("celebrate", celebrate);
             m.put("views", views);
             m.put("taps", taps);
             return m;
@@ -80,7 +81,7 @@ public class AnnouncementService {
             rs.getString("button_text"), rs.getString("action"), rs.getString("action_value"),
             ts(rs.getTimestamp("starts_at")), ts(rs.getTimestamp("ends_at")),
             rs.getString("frequency"), rs.getString("audience"), rs.getBoolean("active"),
-            rs.getInt("views"), rs.getInt("taps"), ts(rs.getTimestamp("updated_at")));
+            rs.getInt("views"), rs.getInt("taps"), ts(rs.getTimestamp("updated_at")), rs.getBoolean("celebrate"));
 
     private static LocalDateTime ts(Timestamp t) {
         return t == null ? null : t.toLocalDateTime();
@@ -107,6 +108,8 @@ public class AnnouncementService {
                   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
                 ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci""");
+        // 🎉 confetti when the pop-up opens
+        jdbc.execute("ALTER TABLE announcements ADD COLUMN IF NOT EXISTS celebrate BOOLEAN NOT NULL DEFAULT FALSE");
     }
 
     public List<Announcement> all() {
@@ -177,6 +180,7 @@ public class AnnouncementService {
         time(b, "startsAt", "starts_at", sets, args);
         time(b, "endsAt", "ends_at", sets, args);
         if (b.get("active") instanceof Boolean on) { sets.add("active = ?"); args.add(on); }
+        if (b.get("celebrate") instanceof Boolean c) { sets.add("celebrate = ?"); args.add(c); }
         if (!sets.isEmpty()) {
             sets.add("updated_at = ?");
             args.add(Timestamp.valueOf(LocalDateTime.now(FunnelService.IST)));
