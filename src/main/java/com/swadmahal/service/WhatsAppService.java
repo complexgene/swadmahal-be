@@ -51,7 +51,7 @@ public class WhatsAppService {
     public static final double MARKETING_COST_INR = 1.02;
     private static final String SIGNATURE = "\n\n— Swadmahal, Tarakeswar";
     private static final String FOOTER = "Reply STOP to stop offers";
-    private static final String ORDER_URL = "https://sastabazaarcafe.in/app";
+    private static final String ORDER_URL = "https://swadmhl.com/get/";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper = new ObjectMapper();

@@ -974,7 +974,7 @@
     <span style="display:block; font-size:.76rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Order free from our <strong>app</strong></span>
     <span style="display:block; font-size:.7rem; font-weight:400; color:#ddd; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">বাড়িতে বসে অ্যাপ থেকে ফ্রি অর্ডার করুন</span>
   </span>
-  <a href="https://sastabazaarcafe.in/download"
+  <a href="https://swadmhl.com/download"
     style="flex-shrink:0; background:#e65c00; color:#fff; text-decoration:none;
     border-radius:20px; padding:5px 12px; font-size:.75rem; font-weight:700; white-space:nowrap;">
     Get App
@@ -1129,7 +1129,7 @@
 </div>
 
 <script>
-  const ORDER_API = 'https://sastabazaarcafe.in/v1/orders/create';
+  const ORDER_API = '/v1/orders/create';
 
   let MENU = [];  // loaded from API
 
@@ -2340,8 +2340,8 @@
       ESC, 0x40,
       // Header
       ..._size(2, 2), ..._center('SWADMAHAL'),
-      ..._size(1, 1), ..._center('sastabazaarcafe.in'),
-      ..._center('97495 94590'),
+      ..._size(1, 1), ..._center('swadmhl.com'),
+      ..._center('97490 83818'),
       ..._line(),
       ..._divider(),
       // Order info
@@ -2458,7 +2458,7 @@
       .total{display:flex;justify-content:space-between;font-weight:900;font-size:14px;padding-top:6px}
       @media print{.no-print{display:none}}
     </style></head><body>
-      <div class="center"><div class="brand">SWADMAHAL</div><div style="font-size:11px">sastabazaarcafe.in</div></div>
+      <div class="center"><div class="brand">SWADMAHAL</div><div style="font-size:11px">swadmhl.com</div></div>
       <hr>
       <div style="font-size:11px">
         ${tableNo ? `Table: ${tableNo}<br>` : ''}${custName ? `Name: ${custName}<br>` : ''}
@@ -2509,7 +2509,7 @@
     try {
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), 8000);
-      const res = await fetch('https://sastabazaarcafe.in/v1/staff/call', {
+      const res = await fetch('/v1/staff/call', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ tableNumber: tableNum, message: 'Call Staff' }),

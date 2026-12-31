@@ -903,7 +903,7 @@
 </div>
 
 <script>
-  const ORDER_API = 'https://sastabazaarcafe.in/v1/orders/create';
+  const ORDER_API = '/v1/orders/create';
 
   // ── Tab state ─────────────────────────────────────────────────────────────────
   let _ordersViewInterval = null;
@@ -1352,7 +1352,7 @@
         renderServedOrdersList();
         return;
       }
-      const res = await fetch('https://sastabazaarcafe.in/v1/orders/active/dine-in');
+      const res = await fetch('/v1/orders/active/dine-in');
       if (!res.ok) return;
       const fresh = await res.json();
       // Detect PREPARING → READY transitions and play whoosh
@@ -1823,8 +1823,8 @@
     const bytes = [
       ESC, 0x40,
       ..._size(2, 2), ..._center('SWADMAHAL'),
-      ..._size(1, 1), ..._center('sastabazaarcafe.in'),
-      ..._center('97495 94590'),
+      ..._size(1, 1), ..._center('swadmhl.com'),
+      ..._center('97490 83818'),
       ..._line(),
       ..._divider(),
       ..._left(),
@@ -2019,7 +2019,7 @@
       .total{display:flex;justify-content:space-between;font-weight:900;font-size:14px;padding-top:6px}
       @media print{.no-print{display:none}}
     </style></head><body>
-      <div class="center"><div class="brand">SWADMAHAL</div><div style="font-size:11px">sastabazaarcafe.in</div></div>
+      <div class="center"><div class="brand">SWADMAHAL</div><div style="font-size:11px">swadmhl.com</div></div>
       <hr>
       <div style="font-size:11px">
         ${tableNo ? `Table: ${tableNo}<br>` : ''}${custName ? `Name: ${custName}<br>` : ''}

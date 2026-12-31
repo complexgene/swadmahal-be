@@ -54,7 +54,7 @@ public class PlaceNameService {
         try {
             HttpResponse<String> res = http.send(
                     HttpRequest.newBuilder(URI.create(url.toString())).timeout(TIMEOUT)
-                            .header("User-Agent", "swadmahal-backend/1.0 (https://sastabazaarcafe.in)")
+                            .header("User-Agent", "swadmahal-backend/1.0 (https://swadmhl.com)")
                             .GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             if (res.statusCode() != 200) {
