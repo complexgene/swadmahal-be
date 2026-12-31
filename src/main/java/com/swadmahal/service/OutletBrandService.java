@@ -39,6 +39,10 @@ public class OutletBrandService {
 
     public static final double MIN_SHOWN_RATING = 4.6;
 
+    /** Column names spelled out: the table has grown (rating, FSSAI…) since it was created. */
+    private static final String INSERT_OUTLET =
+            "INSERT INTO outlets (id, name, tagline, logo, veg_only, active, sort_order) VALUES (?,?,?,?,?,?,?)";
+
     @PostConstruct
     public void init() {
         jdbc.execute("""
@@ -59,11 +63,11 @@ public class OutletBrandService {
         jdbc.execute("ALTER TABLE outlets ADD COLUMN IF NOT EXISTS legal_address VARCHAR(300)");
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM outlets", Integer.class);
         if (n != null && n > 0) return;
-        jdbc.update("INSERT INTO outlets VALUES (?,?,?,?,?,?,?)", DEFAULT_OUTLET, "Swadmahal",
+        jdbc.update(INSERT_OUTLET, DEFAULT_OUTLET, "Swadmahal",
                 "Bengali · North Indian · Thalis & Biryani", null, false, true, 1);
-        jdbc.update("INSERT INTO outlets VALUES (?,?,?,?,?,?,?)", "yum-veg", "Yum Veg Restaurant",
+        jdbc.update(INSERT_OUTLET, "yum-veg", "Yum Veg Restaurant",
                 "North Indian · Chinese", null, true, false, 2);
-        jdbc.update("INSERT INTO outlets VALUES (?,?,?,?,?,?,?)", "oye-tandoors", "Oye Tandoors",
+        jdbc.update(INSERT_OUTLET, "oye-tandoors", "Oye Tandoors",
                 "Tandoor · Kebabs · Rolls", null, false, false, 3);
         log.info("[Outlets] seeded Swadmahal (live), Yum Veg Restaurant and Oye Tandoors (hidden)");
     }
@@ -98,7 +102,7 @@ public class OutletBrandService {
         String id = slug(name);
         for (int i = 2; exists(id); i++) id = slug(name) + "-" + i;
         Integer max = jdbc.queryForObject("SELECT COALESCE(MAX(sort_order), 0) FROM outlets", Integer.class);
-        jdbc.update("INSERT INTO outlets VALUES (?,?,?,?,?,?,?)", id, name.strip(),
+        jdbc.update(INSERT_OUTLET, id, name.strip(),
                 tagline == null ? null : tagline.strip(), null, vegOnly, false, (max == null ? 0 : max) + 1);
         String created = id;
         return all().stream().filter(o -> o.id().equals(created)).findFirst().orElseThrow();
