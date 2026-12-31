@@ -223,7 +223,7 @@ footer a:hover{color:#fff}
   <div class="wrap">
     <div class="pill-row">
       <span class="pill"><span class="dot" id="statusDot"></span><span id="statusText">Checking if we're open…</span></span>
-      <span class="pill">★ <span id="ratingText">4.7</span> from customers</span>
+      <span class="pill">★ <span id="ratingText">4.8</span> · 7K+ reviews on Zomato</span>
       <span class="pill">📍 Tarakeswar</span>
     </div>
     <h1>3 kitchens. <em>1 app.</em><br>Hot food at your door.</h1>
@@ -440,9 +440,6 @@ footer a:hover{color:#fff}
     if (s.hoursLabel) document.getElementById('hours').innerHTML = esc(s.hoursLabel) + '<small>Every day</small>';
     if (s.minOrderEnabled && s.minOrder) document.getElementById('minOrder').innerHTML = rupee(s.minOrder) + '<small>For home delivery</small>';
   });
-  get('/feedback/summary').then(r => {
-    if (r && r.average) document.getElementById('ratingText').textContent = Number(r.average).toFixed(1) + (r.count ? ` (${r.count} reviews)` : '');
-  });
 
   // ── Menu, restaurants, dishes
   const COLORS = ['linear-gradient(135deg,#e65c00,#ff9a52)','linear-gradient(135deg,#1f8a3b,#5cc97a)','linear-gradient(135deg,#7b2ff7,#b06bff)','linear-gradient(135deg,#c2185b,#ff5c8d)','linear-gradient(135deg,#00796b,#26c6b0)','linear-gradient(135deg,#283593,#5c6bc0)'];
@@ -514,6 +511,8 @@ footer a:hover{color:#fff}
     outlets = (o || []).filter(x => x.active !== false).sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
     items = (m || []).filter(i => i.active !== false);
     if (!outlets.length) outlets = [{id: 'swadmahal', name: 'Swadmahal', tagline: 'North Indian · Thalis & Biryani · Tandoor'}];
+    const main = outlets.find(x => x.id === 'swadmahal');
+    if (main && main.rating) document.getElementById('ratingText').textContent = Number(main.rating).toFixed(1);
     renderOutlets(); renderTabs(); renderDishes();
     document.querySelectorAll('.opt .ph[data-img]').forEach(el => {
       const u = imgFor(el.dataset.img); if (u) el.style.backgroundImage = `url('${u}')`;
